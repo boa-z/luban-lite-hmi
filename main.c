@@ -132,6 +132,14 @@ extern void __real_lv_user_gui_init(void);
 void __wrap_lv_user_gui_init(void)
 {
     __real_lv_user_gui_init();
+#ifdef AIC_DISP_BLACK_SCREEN
+    lv_obj_t *screen = lv_screen_active();
+    if (screen)
+    {
+        lv_obj_set_style_bg_color(screen, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+    }
+#endif
     if (!lv_timer_create(attach_ui, 16, NULL))
         LOG_E("UI attach timer unavailable");
 }
