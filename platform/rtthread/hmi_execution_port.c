@@ -85,11 +85,16 @@ static volatile uint32_t rx_budget_hits, rx_max_ms;
 static uint32_t can_diag_at;
 static uint32_t actions_rejected, tx_full;
 
+static bool tx_allowed(hmi_bus_role_t bus)
+{
+    return !config.product || !config.product->can_tx_allowed || config.product->can_tx_allowed(bus);
+}
+
 static bool tx_enqueue(const hmi_can_frame_t *frame, uint32_t expires_ms, bool expires, uint8_t periodic,
                        const hmi_can_tx_options_t *options)
 {
     if (!frame || (unsigned)frame->bus >= HMI_BUS_COUNT || frame->size > 8u || !tx[frame->bus].open ||
-        tx[frame->bus].stop_requested)
+        tx[frame->bus].stop_requested || !tx_allowed(frame->bus))
         return false;
     if (frame->id > (frame->extended ? 0x1FFFFFFFu : 0x7FFu))
         return false;
@@ -210,7 +215,7 @@ static bool tx_service(tx_worker_t *t)
     if (!stale && m.options.valid)
         stale = !m.options.valid(m.options.context, m.options.tag);
     /* 检查期间可能发生下线或会话切换，交给驱动前再次读取。 */
-    stale = stale || t->stop_requested || m.generation != generation ||
+    stale = stale || t->stop_requested || m.generation != generation || !tx_allowed(m.frame.bus) ||
             (m.expires && hmi_time_reached(hmi_board_now_ms(), m.expires_ms));
     /* 普通帧退避窗口内直接丢弃：总线故障时 TX 线程（优先级 18）原本会在 HAL 拒绝后立刻
        服务下一项，同步串口日志连续占住 CPU，LVGL（优先级 20）整屏重绘就被拖成卡顿。

@@ -212,6 +212,12 @@ static void check_rx_budget(void)
     CHECK(drain_rx(now, &finished) && rx_pending == 1u && rx_budget_hits == 2u);
     CHECK(!drain_rx(now, &finished) && rx_pending == 0u && rx_budget_hits == 2u);
 }
+static bool permit_tx = true;
+static bool allow_product_tx(hmi_bus_role_t bus)
+{
+    return bus != HMI_BUS_CAN0 || permit_tx;
+}
+
 int main(void)
 {
     tx_worker_t *t = &tx[0];
@@ -315,6 +321,16 @@ int main(void)
     CHECK(tx_service(t) && writes == 6 && delays == 0);
     CHECK(t->attempts == initial_attempts + writes && t->completions == t->attempts);
     CHECK(t->error_logged == 1u); /* 同一秒内的连续失败只更新计数。 */
+    static const hmi_product_t gated_product = {.can_tx_allowed = allow_product_tx};
+    config.product = &gated_product;
+    CHECK(runtime_send(NULL, &f));
+    permit_tx = false;
+    CHECK(!runtime_send(NULL, &f));
+    CHECK(tx_service(t) && writes == 6);
+    permit_tx = true;
+    CHECK(runtime_send(NULL, &f));
+    CHECK(tx_service(t) && writes == 7);
+    config.product = NULL;
     failWrite = false;
     writes = 3;
     CHECK(runtime_configure(NULL, HMI_BUS_CAN0, 250000) == HMI_CAN_CONFIG_PENDING);

@@ -59,6 +59,9 @@ typedef struct
     /** @brief 可选：该总线本次开机使用的速率；返回 0 时沿用 configured（统一的 can_rate）。
         在打开总线前按总线调用，用于各总线独立默认波特率；未绑定或返回 0 时全部沿用 configured。 */
     uint32_t (*bus_bitrate)(hmi_bus_role_t bus, uint32_t configured);
+    /** @brief 可选总线发送许可。运行时入队和 TX worker 交给驱动前检查，不影响接收。
+     * 该回调可能由两个上下文并发调用，必须使用线程安全的状态且不得阻塞。 */
+    bool (*can_tx_allowed)(hmi_bus_role_t bus);
 
     /* 可选协议：接收路由、owner 绑定、命令路由与周期发送。只做本地业务的 Product 全部留空，
        此时不打开任何 CAN 总线。 */
