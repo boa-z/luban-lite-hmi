@@ -20,6 +20,17 @@ if(HMI_PRODUCT_ROOT)
         message(FATAL_ERROR "Product features are not supported by this framework: ${HMI_PRODUCT_ROOT}")
     endif()
     message(STATUS "HMI product: ${HMI_PRODUCT_ROOT}")
+    # 每次构建都重新读取版本配置和环境变量。内容相同的头文件保留时间戳。
+    string(JSON host_version ERROR_VARIABLE version_error GET "${product_manifest}" version host)
+    if(NOT version_error AND host_version)
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_custom_target(hmi-host-version
+            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/firmware_release.py"
+                --product "${HMI_PRODUCT_ROOT}" --sdk-output "${CMAKE_CURRENT_SOURCE_DIR}/../../../output"
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}"
+            BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/hmi_display_version.h"
+            VERBATIM)
+    endif()
 else()
     message(STATUS "HMI product: none (framework only)")
 endif()
@@ -60,6 +71,10 @@ function(hmi_library target key scope)
     target_link_libraries(${target} PUBLIC hmi_contracts)
     if(scope STREQUAL "product")
         target_include_directories(${target} PUBLIC "${HMI_PRODUCT_ROOT}")
+        if(TARGET hmi-host-version)
+            add_dependencies(${target} hmi-host-version)
+            target_include_directories(${target} PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
+        endif()
         foreach(key include_dirs host_include_dirs)
             string(JSON dirs_count ERROR_VARIABLE dirs_error LENGTH "${product_manifest}" "${key}")
             if(NOT dirs_error AND dirs_count GREATER 0)

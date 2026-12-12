@@ -64,6 +64,8 @@ Product 保存在 defconfig 中，不需要每个 shell 重新设置。在 Frame
 
 设置 `HMI_DISPLAY_VERSION`，或在 `product/sources.json` 声明 `version.tool`。版本脚本接受 `--date YYMMDD --sequence N --format json`，框架读取输出 JSON 的 `display` 字段（最多 47 个 ASCII 字符）。
 
+在 `version.tool` 同级设置 `version.host` 为 `true`，主机构建也会生成 `hmi_display_version.h`。若 Product 只有一个 `sdk/*_defconfig`，主机沿用该工程当天最近一次成功构建的序号，否则预览 V1。主机不递增序号。版本脚本返回 `fixed: true` 时使用固定显示版本，固件构建也不更新自动序号。
+
 当日序号 `V<n>` 默认自动确定。构建会对平台、SDK、LVGL 和 Product（已提交与未提交的改动）、SDK 配置以及构建选项取指纹：与上一次成功构建相比指纹不变就沿用序号，有任何变化加一，换天从 1 开始。状态保存在 `output/<project>/hmi/version-state.json`，只在构建成功后写入，所以失败的构建和只读取配置的命令不会占用序号。需要自己指定时，在 defconfig 里设置 `CONFIG_AIC_HMI_VERSION_SEQUENCE=<1-99>`（0 表示自动），或对单次构建设置环境变量 `HMI_VERSION_SEQUENCE=<1-99>`；之后的自动构建从它继续。SCons 会打印 `METER sequence` 一行，说明序号及其来源。
 
 ## 验证边界

@@ -10,6 +10,7 @@ import sys
 import time
 import datetime
 import hashlib
+import glob
 import atexit
 
 STATE_FILE = 'version-state.json'
@@ -92,7 +93,11 @@ def resolve(product_root, environment, state_directory, python, today, fingerpri
     if tool:
         number, reused = (sequence, False) if sequence is not None else next_sequence(state_directory, today, fingerprint)
         versions = run_tool(python, tool, today, number)
-        result.update(display=versions['display'], source='product', sequence=number, reused=reused)
+        # 固定发布版本由 Product 管理，不占用当天的自动构建序号。
+        if versions.get('fixed'):
+            result.update(display=versions['display'], source='fixed')
+        else:
+            result.update(display=versions['display'], source='product', sequence=number, reused=reused)
     else:
         result['source'] = 'fallback'
     return result
@@ -131,6 +136,29 @@ def version_python(sdk_root, environment):
     return bundled if os.path.isfile(bundled) else 'python3'
 
 
+def write_display_header(output_dir, display):
+    if display and not DISPLAY_RE.match(display):
+        raise ValueError('HMI_DISPLAY_VERSION must fit 47 ASCII characters')
+    _write_if_changed(os.path.join(output_dir, 'hmi_display_version.h'),
+                      u'#define HMI_FIRMWARE_DISPLAY_VERSION ' + json.dumps(display) + u'\n')
+
+
+def prepare_host(product, sdk_output, output_dir):
+    """主机只读本产品当天已成功构建的序号，首次预览用 V1。"""
+    today = datetime.date.today().strftime('%y%m%d')
+    sequence = parse_sequence(os.environ.get('HMI_VERSION_SEQUENCE'))
+    configs = glob.glob(os.path.join(product, 'sdk', '*_defconfig'))
+    if sequence is None and len(configs) == 1:
+        project = os.path.basename(configs[0])[:-len('_defconfig')]
+        state = load_state(os.path.join(sdk_output, project, 'hmi'))
+        if state.get('date') == today:
+            sequence = state['sequence']
+    version = resolve(product, os.environ, output_dir, sys.executable, today, sequence=sequence or 1)
+    if not version['display']:
+        raise ValueError('Host display version requires a Product version tool')
+    write_display_header(output_dir, version['display'])
+
+
 def prepare(app_root, sdk_root, product, output_dir, environment, configured_sequence=None):
     """生成固件构建身份与显示版本。"""
     identity = _sibling('build_identity')
@@ -152,10 +180,7 @@ def prepare(app_root, sdk_root, product, output_dir, environment, configured_seq
     user_sequence = parse_sequence(environment.get('HMI_VERSION_SEQUENCE') or configured_sequence)
     version = resolve(product, environment, output_dir, python, today, fingerprint, user_sequence)
     display = version['display']
-    if display and not DISPLAY_RE.match(display):
-        raise ValueError('HMI_DISPLAY_VERSION must fit 47 ASCII characters')
-    _write_if_changed(os.path.join(output_dir, 'hmi_display_version.h'),
-                      u'#define HMI_FIRMWARE_DISPLAY_VERSION ' + json.dumps(display) + u'\n')
+    write_display_header(output_dir, display)
     release = dict(output_dir=output_dir, version=version, fingerprint=fingerprint, started=time.time() - 1)
     print('HMI product id: ' + identity.product_identity(product))
     print('HMI board id  : ' + board)
@@ -193,3 +218,13 @@ def after_build(release, images_dir, os_image):
 
 def register_version_commit(release, images_dir, os_image):
     atexit.register(after_build, release, images_dir, os_image)
+
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description='Generate the host display version header')
+    parser.add_argument('--product', required=True)
+    parser.add_argument('--sdk-output', required=True)
+    parser.add_argument('--output-dir', required=True)
+    args = parser.parse_args()
+    prepare_host(args.product, args.sdk_output, args.output_dir)

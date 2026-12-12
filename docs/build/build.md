@@ -64,6 +64,8 @@ Before compiling, the application manifest prints the resolved Product root, the
 
 Set `HMI_DISPLAY_VERSION` or declare `version.tool` in `product/sources.json`. The script accepts `--date YYMMDD --sequence N --format json`. The Framework reads the `display` field, up to 47 ASCII characters.
 
+Set `version.host` to `true` alongside `version.tool` to generate `hmi_display_version.h` for host builds. The host reads the latest successful daily sequence for a single `sdk/*_defconfig` or previews V1. It never advances the counter. A tool returning `fixed: true` supplies a pinned display version and leaves the automatic sequence untouched.
+
 The daily number `V<n>` is automatic by default. The build fingerprints the platform, SDK, LVGL and Product (commits and uncommitted changes), the SDK configuration and the build options. While the fingerprint is unchanged since the last successful build, the number is kept; when anything changed it goes up by one; a new day starts at 1. The state is stored in `output/<project>/hmi/version-state.json` and written only after a build succeeds, so failed builds and commands that only read the configuration do not consume a number. To fix the number yourself, set `CONFIG_AIC_HMI_VERSION_SEQUENCE=<1-99>` in the defconfig (0 means automatic) or `HMI_VERSION_SEQUENCE=<1-99>` for one build; the next automatic build continues from it. SCons prints `METER sequence` with the number and why it was chosen.
 
 ## Validation boundaries
