@@ -37,7 +37,7 @@ RT-Thread 端口通过 `get_timestamp()` 直接读取 RTC。界面和运行时�
 结果超出可表示范围时它拒绝而不是回绕。做偏移请用它，而不是给 `time_t` 加秒数，这样算术既不
 依赖工具链的时区数据，也不受 32 位 `time_t` 的地平线限制。
 
-`hmi_wall_clock_write()` 校验每月天数和闰日。RT-Thread 端口按目标工具链的 `time_t` 位宽检查秒数，调用 `set_timestamp()` 后立即回读，接受目标秒或下一秒。硬件拒绝、读取失败或数值不符都会返回失败。
+`hmi_wall_clock_write()` 校验每月天数和闰日。RT-Thread 端口按目标工具链的 `time_t` 位宽检查秒数，调用 `set_timestamp()` 后立即回读，接受目标秒或下一秒。读取失败或数值不符时，每隔 100 微秒复读一次，最多复读 10 次。整个过程只写一次 RTC。最终失败时，日志记录读取错误码或目标秒数与实际秒数。
 
 本地设置动作通过 `hmi_snapshot_set_clock()` 写入。成功后快照的 `clock_write_seq` 递增，界面据此结束等待。工装写入直接使用 `hmi_wall_clock_write()`，避免误确认界面操作。
 

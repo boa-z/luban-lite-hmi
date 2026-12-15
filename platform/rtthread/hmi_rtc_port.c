@@ -3,6 +3,7 @@
 #include "platform/rtthread/hmi_rtc_port.h"
 #include "contracts/hmi_wall_clock.h"
 #include <rtthread.h>
+#include <rthw.h>
 #include <drivers/rtc.h>
 #include <time.h>
 #include <ulog.h>
@@ -42,19 +43,35 @@ static bool rtc_write_utc(const hmi_wall_time_t *utc, void *context)
     if (!hmi_wall_time_to_epoch(utc, &seconds) || seconds <= HMI_RTC_FLOOR_UTC ||
         (int64_t)(time_t)seconds != seconds)
         return false;
-    if (set_timestamp((time_t)seconds) != RT_EOK)
+    rt_err_t rc = set_timestamp((time_t)seconds);
+    if (rc != RT_EOK)
     {
-        LOG_E("RTC write failed");
+        LOG_E("RTC write failed rc=%d target=%lu", (int)rc, (unsigned long)seconds);
         return false;
     }
-    /* 允许读回时恰好走过一秒。驱动返回成功但计数器未更新时，保留编辑页供重试。 */
-    time_t actual;
-    if (get_timestamp(&actual) != RT_EOK || ((int64_t)actual != seconds && (int64_t)actual != seconds + 1))
+
+    /* HAL 写入 TIME 后触发 INIT，回读来自另一个寄存器 TCNT。首次读到旧值时只重读，
+     * 避免重复写入重置计时。正常路径立即返回，异常路径累计延时最多 1 ms。 */
+    enum
     {
-        LOG_E("RTC readback failed");
-        return false;
+        READBACK_RETRIES = 10u, /* 首次读取之外的复读次数。 */
+        READBACK_GAP_US = 100u  /* 两次读取之间的等待时间，微秒。 */
+    };
+    time_t actual = 0;
+    for (unsigned attempt = 0; attempt <= READBACK_RETRIES; ++attempt)
+    {
+        if (attempt != 0u)
+            rt_hw_us_delay(READBACK_GAP_US);
+        rc = get_timestamp(&actual);
+        /* 恰好跨秒时，下一秒也是有效回读。 */
+        if (rc == RT_EOK && ((int64_t)actual == seconds || (int64_t)actual == seconds + 1))
+            return true;
     }
-    return true;
+    if (rc != RT_EOK)
+        LOG_E("RTC readback failed rc=%d target=%lu", (int)rc, (unsigned long)seconds);
+    else
+        LOG_E("RTC readback mismatch target=%lu actual=%lu", (unsigned long)seconds, (unsigned long)actual);
+    return false;
 }
 
 int hmi_rtc_port_init(void)

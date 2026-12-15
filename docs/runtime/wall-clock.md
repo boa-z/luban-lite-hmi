@@ -40,7 +40,7 @@ across month, leap-year and year boundaries; it refuses when the result leaves t
 instead of wrapping. Use it for the offset rather than adding seconds to a `time_t`, so the arithmetic
 stays independent of the toolchain's timezone data and of a 32-bit `time_t` horizon.
 
-`hmi_wall_clock_write()` validates month lengths and leap days. The RT-Thread port checks that the timestamp fits the target `time_t`, calls `set_timestamp()` and reads the counter back. It accepts the requested second or the following second. A failed operation or a mismatched reading returns false.
+`hmi_wall_clock_write()` validates month lengths and leap days. The RT-Thread port checks that the timestamp fits the target `time_t`, calls `set_timestamp()` and reads the counter back. It accepts the requested second or the following second. If the read fails or returns a different value, the port retries the read up to ten times at 100 µs intervals. It writes the counter only once. A failed operation or a mismatched reading returns false.
 
 Local UI actions use `hmi_snapshot_set_clock()`. A successful write increments `clock_write_seq` in the snapshot. ATE uses `hmi_wall_clock_write()` directly so that a fixture write cannot acknowledge a pending UI action.
 
