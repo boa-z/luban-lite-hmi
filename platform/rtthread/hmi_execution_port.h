@@ -32,6 +32,7 @@ void hmi_execution_ui_diagnostics(const hmi_diagnostics_t *diagnostics);
 typedef struct
 {
     uint32_t app_runs, ui_ticks;
+    uint32_t actions_dropped; /* 运行期间未能入队的动作数，仅用于诊断。 */
     bool expect_ui;
 } hmi_execution_liveness_t;
 bool hmi_execution_liveness(hmi_execution_liveness_t *out);

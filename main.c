@@ -33,6 +33,7 @@ static struct
 } app;
 
 static hmi_diagnostics_t ui_diagnostics;
+static bool log_in_background;
 static void present_tick(lv_timer_t *timer)
 {
     const uint32_t now = hmi_board_now_ms();
@@ -49,8 +50,11 @@ static void present_tick(lv_timer_t *timer)
     hmi_bb_phase(HMI_BB_UI, HMI_BB_UI_DIAG, 0);
     hmi_board_diagnostics(&ui_diagnostics);
     hmi_execution_ui_diagnostics(&ui_diagnostics);
-    hmi_bb_phase(HMI_BB_UI, HMI_BB_UI_LOG, 0);
-    hmi_debug_log_drain();
+    if (!log_in_background)
+    {
+        hmi_bb_phase(HMI_BB_UI, HMI_BB_UI_LOG, 0);
+        hmi_debug_log_drain();
+    }
     hmi_bb_phase(HMI_BB_UI, HMI_BB_IDLE, 0);
     (void)timer;
 }
@@ -77,6 +81,10 @@ static void attach_ui(lv_timer_t *timer)
         lv_timer_delete(timer);
         return;
     }
+#ifdef HMI_INPUT_MONITOR
+    /* 首帧前确定唯一的日志消费者，串口输出慢时避免拖住页面刷新。 */
+    log_in_background = hmi_input_monitor_start(&diagnostics);
+#endif
     app.ui_start = hmi_board_now_ms();
     ui_diagnostics.data.ui.available = true;
     lv_timer_set_cb(timer, present_tick);

@@ -148,9 +148,8 @@ static void touch(const hmi_diag_snapshot_t *s, hmi_diag_line_fn emit, void *ctx
     }
     line(emit, ctx, "touch range=%ldx%ld xy=%ld,%ld state=%ld", (long)d->range_x, (long)d->range_y,
          (long)d->x, (long)d->y, (long)d->state);
-    line(emit, ctx, "touch irq=%lu reads=%lu events=%lu delivered=%lu recovered=%lu empty=%lu invalid=%lu",
-         U(d->irq), U(d->reads), U(d->events), U(d->delivered), U(d->recovered), U(d->empty_reads),
-         U(d->invalid_reads));
+    line(emit, ctx, "touch lvgl reads=%lu press=%lu release=%lu click=%lu",
+         U(d->reads), U(d->presses), U(d->releases), U(d->clicks));
 }
 void hmi_diag_render(const hmi_diag_query_t *q, const hmi_diag_view_t *v, hmi_diag_line_fn emit, void *ctx)
 {

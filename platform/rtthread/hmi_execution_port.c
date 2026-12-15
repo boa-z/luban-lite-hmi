@@ -84,6 +84,8 @@ static volatile uint32_t generation, app_runs, ui_ticks;
 static volatile uint32_t rx_budget_hits, rx_max_ms;
 static uint32_t can_diag_at;
 static uint32_t actions_rejected, tx_full;
+/* 提交端可能来自 UI 或 MSH。仅统计运行期间队列拒收的动作，不保存输入值。 */
+static uint32_t actions_dropped;
 
 static bool tx_allowed(hmi_bus_role_t bus)
 {
@@ -309,7 +311,13 @@ static void apply_actions(uint32_t now)
         if (!applied)
         {
             hmi_diag_increment(&actions_rejected);
-            LOG_W("action kind=%u id=%u rejected", (unsigned)a.kind, (unsigned)a.id);
+            static uint32_t last_warning;
+            if (actions_rejected == 1u || now - last_warning >= 1000u)
+            {
+                last_warning = now;
+                LOG_W("action kind=%u id=%u rejected total=%u", (unsigned)a.kind, (unsigned)a.id,
+                      (unsigned)actions_rejected);
+            }
         }
         else if (config.action_applied)
         {
@@ -547,8 +555,13 @@ bool hmi_execution_start(const hmi_execution_config_t *c)
 bool hmi_execution_action(void *context, const hmi_action_t *action)
 {
     (void)context;
-    if (!action || !started || rt_mq_send(&actions, action, sizeof(*action)) != RT_EOK)
+    if (!action || !started)
         return false;
+    if (rt_mq_send(&actions, action, sizeof(*action)) != RT_EOK)
+    {
+        __atomic_fetch_add(&actions_dropped, 1u, __ATOMIC_RELAXED);
+        return false;
+    }
     (void)rt_sem_release(&wake);
     return true;
 }
@@ -583,6 +596,7 @@ bool hmi_execution_liveness(hmi_execution_liveness_t *out)
         return false;
     *out = (hmi_execution_liveness_t){.app_runs = app_runs,
                                       .ui_ticks = ui_ticks,
+                                      .actions_dropped = __atomic_load_n(&actions_dropped, __ATOMIC_RELAXED),
                                       .expect_ui = config.product->supervise_ui && ui_presented};
     return true;
 }
@@ -594,7 +608,9 @@ static int hmi_exec(int argc, char **argv)
         return -RT_ERROR;
     rt_kprintf("runtime started=%u generation=%u runs=%u\n", started, (unsigned)generation,
                (unsigned)app_runs);
-    rt_kprintf("actions rejected=%u tx queue_full=%u\n", (unsigned)actions_rejected, (unsigned)tx_full);
+    rt_kprintf("actions dropped=%u rejected=%u tx queue_full=%u\n",
+               (unsigned)__atomic_load_n(&actions_dropped, __ATOMIC_RELAXED), (unsigned)actions_rejected,
+               (unsigned)tx_full);
     rt_kprintf("rx budget_hits=%u max_ms=%u\n", (unsigned)rx_budget_hits, (unsigned)rx_max_ms);
     for (unsigned bus = 0u; bus < HMI_BUS_COUNT; ++bus)
         if (tx[bus].open)

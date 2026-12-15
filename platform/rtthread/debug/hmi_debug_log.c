@@ -4,7 +4,7 @@
 #include "platform/rtthread/debug/hmi_debug_console.h"
 #include <lvgl.h>
 #include <ulog.h>
-/* 只在 owner 解锁后由同一线程消费，无额外线程或输出队列。 */
+/* 游标和副本由唯一的日志消费者使用。 */
 static hmi_trace_entry_t log_copy[HMI_TRACE_CAPACITY];
 static uint32_t cursor, last_warning[7];
 static bool warned[7];

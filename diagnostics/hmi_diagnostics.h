@@ -36,12 +36,15 @@ typedef struct
     bool available, flush_available;
     uint32_t present_count, flush_count;
 } hmi_diag_ui_t;
-/** @brief 复用触摸驱动公开诊断值，禁止查询时触发新的触摸采样。 */
+/** @brief LVGL 指针设备快照。查询只读副本，不额外访问触摸屏。 */
 typedef struct
 {
     bool available;
     int32_t range_x, range_y, x, y, state;
-    uint32_t irq, reads, events, delivered, recovered, empty_reads, invalid_reads;
+    uint32_t reads;    /* LVGL 完成的输入读取次数，包含空闲轮询。 */
+    uint32_t presses;  /* SDK 返回状态从松开变为按下的次数。 */
+    uint32_t releases; /* SDK 返回状态从按下变为松开的次数。 */
+    uint32_t clicks;   /* 设备收到的 LVGL 点击事件，拖动或切页时可能跳过。 */
 } hmi_diag_touch_t;
 /** @brief 一次统一查询结果；所有 unavailable 模块保持零值。 */
 typedef struct
