@@ -1,6 +1,7 @@
 #ifndef HMI_DOMAIN_H
 #define HMI_DOMAIN_H
 #include "contracts/hmi_profile.h"
+#include "contracts/hmi_wall_clock.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -160,7 +161,19 @@ typedef struct
     uint8_t brightness;
     hmi_can_rate_t can_rate; /* 已配置值，不代表当前运行中的控制器速率。 */
     hmi_profile_t profile; /* 与 Domain 值一起在同一发布锁内复制。 */
+    uint32_t clock_write_seq; /* 本地对时成功次数。即使新旧时间相同，界面也能识别本次写入。 */
 } hmi_snapshot_t;
+
+/** @brief 本地动作写入 RTC 成功后发布回执。工装直接写 RTC，避免误确认界面请求。 */
+static inline bool hmi_snapshot_set_clock(hmi_snapshot_t *snapshot, const hmi_wall_time_t *utc)
+{
+    if (!snapshot || !hmi_wall_clock_write(utc))
+        return false;
+    ++snapshot->clock_write_seq;
+    ++snapshot->revision;
+    return true;
+}
+
 /** @brief 未声明身份的统一返回值：UNKNOWN 且数值与时间戳为零。 */
 static inline hmi_value_t hmi_value_unknown(void)
 {

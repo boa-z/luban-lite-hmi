@@ -31,11 +31,7 @@ trustworthy clock must either set it every power-up or raise the floor to its ma
 
 ## Polling
 
-Callers may poll every UI frame, but a platform read can be expensive: an RT-Thread `time()` call
-opens, controls and closes the device each time. Throttle inside the port and serve the cached sample,
-using an unsigned tick difference so the wrap at about 49 days stays safe. The cache is lock-free
-because the wall clock is read from the UI thread only; a second consumer thread needs its own
-synchronisation.
+The RT-Thread port reads the RTC directly with `get_timestamp()`. Both the UI and runtime can read the current counter immediately after a write.
 
 ## Extending
 
@@ -44,9 +40,9 @@ across month, leap-year and year boundaries; it refuses when the result leaves t
 instead of wrapping. Use it for the offset rather than adding seconds to a `time_t`, so the arithmetic
 stays independent of the toolchain's timezone data and of a 32-bit `time_t` horizon.
 
-Setting the clock is a separate optional binding: `hmi_wall_clock_write()` reports failure when no
-sink is bound or when the platform rejects the write, so a Product can tell "this board cannot be set"
-apart from "the value was refused". Writing never fabricates a date the hardware did not accept.
+`hmi_wall_clock_write()` validates month lengths and leap days. The RT-Thread port checks that the timestamp fits the target `time_t`, calls `set_timestamp()` and reads the counter back. It accepts the requested second or the following second. A failed operation or a mismatched reading returns false.
+
+Local UI actions use `hmi_snapshot_set_clock()`. A successful write increments `clock_write_seq` in the snapshot. ATE uses `hmi_wall_clock_write()` directly so that a fixture write cannot acknowledge a pending UI action.
 
 ## Consumers
 

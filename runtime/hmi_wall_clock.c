@@ -33,10 +33,21 @@ static void civil_from_days(int z, int *y, unsigned *m, unsigned *d)
     *y = (int)yoe + era * 400 + (int)(*m <= 2u);
 }
 
+unsigned hmi_wall_days_in_month(unsigned year, unsigned month)
+{
+    static const uint8_t days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (month < 1u || month > 12u)
+        return 0u;
+    if (month == 2u && year % 4u == 0u && (year % 100u != 0u || year % 400u == 0u))
+        return 29u;
+    return days[month - 1u];
+}
+
 static bool civil_in_range(const hmi_wall_time_t *t)
 {
-    return t->year >= 1970u && t->year <= 9999u && t->month >= 1u && t->month <= 12u &&
-           t->day >= 1u && t->day <= 31u && t->hour < 24u && t->minute < 60u && t->second < 60u;
+    return t->year >= 1970u && t->year <= 9999u && t->day >= 1u &&
+           t->day <= hmi_wall_days_in_month(t->year, t->month) &&
+           t->hour < 24u && t->minute < 60u && t->second < 60u;
 }
 
 void hmi_wall_clock_bind(hmi_wall_clock_fn_t read, void *context)

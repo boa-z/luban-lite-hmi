@@ -7,17 +7,12 @@
 #include <time.h>
 #include <ulog.h>
 
-/* 读缓存提到文件作用域：对时成功后要立刻把新值写回缓存，否则限流窗口内界面还在显示旧时间，
-   用户会以为没写进去。缓存无锁：墙上时钟只由 UI 线程经 present() 读取和设置。 */
-static hmi_wall_time_t cached_now;
-static bool cached_valid;
-static rt_tick_t last_poll;
-
-static bool rtc_sample_utc(hmi_wall_time_t *out)
+/* UI 与运行时都可能读取时钟。直接取 RTC 秒数，避免写后读到旧缓存。 */
+static bool rtc_read_utc(hmi_wall_time_t *out, void *context)
 {
-    const time_t raw = time(RT_NULL);
-    /* 越界读数按未设置处理，界面继续显示 --:-- 而不是 1970 或 2020。 */
-    if (raw == (time_t)-1 || (long long)raw <= HMI_RTC_FLOOR_UTC)
+    (void)context;
+    time_t raw;
+    if (get_timestamp(&raw) != RT_EOK || (int64_t)raw <= HMI_RTC_FLOOR_UTC)
         return false;
     struct tm utc;
     /* gmtime_r 只做纯日历换算，不读时区；本端口固定输出 UTC，区域平移由使用方负责。 */
@@ -33,46 +28,32 @@ static bool rtc_sample_utc(hmi_wall_time_t *out)
     return true;
 }
 
-static bool rtc_read_utc(hmi_wall_time_t *out, void *context)
-{
-    const rt_tick_t now = rt_tick_get_millisecond();
-    /* 无符号差值对 tick 回绕安全；限流窗口内直接复用上一次读数。 */
-    if (now - last_poll < HMI_RTC_POLL_MS)
-    {
-        *out = cached_now;
-        return cached_valid;
-    }
-    last_poll = now;
-    cached_valid = rtc_sample_utc(out);
-    cached_now = *out;
-    (void)context;
-    return cached_valid;
-}
-
 bool hmi_rtc_port_available(void)
 {
     return rt_device_find("rtc") != RT_NULL;
 }
 
-/* 对时落地：civil 读数 → UTC 秒 → RTC 计数器。timegm 只做纯日历换算，不读时区。
-   drv_rtc 的 set_secs 会把小于 AIC_RTC_EPOCH 的值整个拒掉，所以调用方必须给出不早于
-   2020-05-20T00:00:00Z 的读数。 */
+/* D13x 的计数器从 2020 年起算，驱动使用 time_t 传递 Unix 秒数。
+ * 按工具链实际位宽检查转换，允许 64 位 time_t 跨过 2038 年。 */
 static bool rtc_write_utc(const hmi_wall_time_t *utc, void *context)
 {
     (void)context;
-    if (!hmi_rtc_port_available())
-        return false;
-    /* 用公共层的纯换算而不是 libc 的 timegm：不受 newlib 可见性宏与 32 位时间地平线影响。 */
     int64_t seconds;
-    if (!hmi_wall_time_to_epoch(utc, &seconds) || seconds < 0 || seconds > (int64_t)INT32_MAX)
+    if (!hmi_wall_time_to_epoch(utc, &seconds) || seconds <= HMI_RTC_FLOOR_UTC ||
+        (int64_t)(time_t)seconds != seconds)
         return false;
     if (set_timestamp((time_t)seconds) != RT_EOK)
+    {
+        LOG_E("RTC write failed");
         return false;
-    /* 写成功后立刻刷新读缓存：限流窗口内界面若继续用旧值，用户会以为没写进去。 */
-    cached_now = *utc;
-    cached_now.valid = true;
-    cached_valid = true;
-    last_poll = rt_tick_get_millisecond();
+    }
+    /* 允许读回时恰好走过一秒。驱动返回成功但计数器未更新时，保留编辑页供重试。 */
+    time_t actual;
+    if (get_timestamp(&actual) != RT_EOK || ((int64_t)actual != seconds && (int64_t)actual != seconds + 1))
+    {
+        LOG_E("RTC readback failed");
+        return false;
+    }
     return true;
 }
 

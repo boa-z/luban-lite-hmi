@@ -22,9 +22,4 @@ bool hmi_rtc_port_available(void);
 #define HMI_RTC_FLOOR_UTC 1589932800LL
 #endif
 
-/** @brief 读缓存刷新周期；界面可见分辨率是分钟，因此不需要每帧访问驱动。 */
-#ifndef HMI_RTC_POLL_MS
-#define HMI_RTC_POLL_MS 250u
-#endif
-
 #endif

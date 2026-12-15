@@ -17,6 +17,9 @@ typedef struct
     bool valid;                    /**< 读数为真时才有意义 */
 } hmi_wall_time_t;
 
+/** @brief 公历月份天数。月份超出 1～12 时返回 0。 */
+unsigned hmi_wall_days_in_month(unsigned year, unsigned month);
+
 /** @brief 平台读取回调：填入 UTC 读数并返回 true；读不到返回 false。不得阻塞或做设备 I/O。 */
 typedef bool (*hmi_wall_clock_fn_t)(hmi_wall_time_t *utc_out, void *context);
 
