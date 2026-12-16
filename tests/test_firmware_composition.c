@@ -35,6 +35,22 @@ int main(void)
     cores[0].snapshot.signals[0].value = 19.0f;
     assert(copy.signals[0].value == 17.0f);
     lv_init();
+    assert(hmi_i18n_init());
+    assert(HMI_LANGUAGE_ZH == 0 && HMI_LANGUAGE_EN == 1);
+    assert(hmi_i18n_selected_language() == HMI_LANGUAGE_ZH);
+    static const hmi_i18n_language_t languages[] = {
+        {HMI_LANGUAGE_ZH, "zh", NULL, NULL},
+        {HMI_LANGUAGE_EN, "en", NULL, NULL},
+        {HMI_LANGUAGE_FIRST_EXTENSION, "fr", NULL, NULL}};
+    assert(hmi_i18n_register_languages(languages, 3u));
+    hmi_language_t id = HMI_LANGUAGE_EN;
+    assert(hmi_i18n_language_id("zh-CN", &id) && id == HMI_LANGUAGE_ZH);
+    assert(hmi_i18n_language_id("fr", &id) && id == HMI_LANGUAGE_FIRST_EXTENSION);
+    assert(!hmi_i18n_language_id("unknown", &id) && id == HMI_LANGUAGE_FIRST_EXTENSION);
+    assert(hmi_i18n_set_language(id));
+    assert(hmi_i18n_register_languages(languages, 1u));
+    assert(hmi_i18n_selected_language() == HMI_LANGUAGE_ZH);
+    assert(!hmi_i18n_set_language(HMI_LANGUAGE_EN));
     assert(hmi_i18n_init() && (!composition.locale_init || composition.locale_init()));
     lv_deinit();
     return 0;

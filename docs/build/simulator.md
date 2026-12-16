@@ -17,7 +17,7 @@
 
 The report includes `frames`, object count, heap high-water, average/max presentation time, runtime dispatch diagnostics, active fault count with its `fault_ids` identities, validity state, value, page, `language` (`en` or `zh-CN`) and reserved `ge_hits`/`sw_fallbacks` fields. GE2D values remain `null` because the host target uses LVGL software rendering.
 
-English is the default. The Settings page and command-line options apply preferences for the current run. Unsupported language arguments exit with code 2.
+The reference demo defaults to English. The shared Product host also accepts a registered locale code such as `zh-CN` or `en` with `--set-language`. The Settings page and command-line options apply preferences for the current run. Unsupported language arguments exit with code 2.
 
 Linux CI runs on `ubuntu-latest` with SDL2 and `SDL_VIDEODRIVER=dummy`. The scenario tests verify both languages on all pages. The `i18n-ui` test checks every label for missing glyphs while switching English to Chinese and back, including unknown/stale/error states.
 

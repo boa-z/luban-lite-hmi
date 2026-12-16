@@ -103,6 +103,12 @@ def load_manifest(path):
     ids = [item.get('id') for item in enabled]
     if ids != list(range(len(enabled))):
         fail(f'{path}: 启用语言的 id 必须按顺序写成 0..{len(enabled) - 1}（id 是持久化的语言字节，不能重排）')
+    if len(enabled) > 255:
+        fail(f'{path}: language_count 最多支持 255 种语言')
+    for index, item in enumerate(enabled):
+        code = item['code']
+        if (code in ('zh', 'zh-CN')) != (index == 0) or (code == 'en') != (index == 1):
+            fail(f'{path}: 0 固定为中文（zh-CN 或 zh），1 固定为英语（en），其他语言从 2 追加')
     by_code = {item['code']: item for item in languages}
     for field in ('source', 'default'):
         code = manifest.get(field, manifest.get('source'))

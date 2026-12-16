@@ -21,8 +21,9 @@ typedef enum
 /** @brief 显示语言。取值同时是持久化格式中的语言字节，禁止重新排序。 */
 typedef enum
 {
-    HMI_LANGUAGE_EN = 0,
-    HMI_LANGUAGE_ZH = 1
+    HMI_LANGUAGE_ZH = 0,
+    HMI_LANGUAGE_EN = 1,
+    HMI_LANGUAGE_FIRST_EXTENSION = 2 /* Product 从此编号起按语言表追加。 */
 } hmi_language_t;
 /** @brief 本机 CAN 速率选择；取值即持久化字节，禁止重新排序。重启生效，所有已打开的总线共用。 */
 typedef enum
@@ -107,10 +108,10 @@ typedef struct
     size_t fault_count;
     hmi_source_policy_fn_t source_policy;
     void *source_policy_context;
-    /** @brief 产品可选的语言数，ID 从 0 起连续且含义由 Product 定义；0 沿用默认的两种语言。 */
+    /** @brief 产品可选的语言数，ID 从 0 起连续，中文为 0，英语为 1；0 沿用默认的两种语言。 */
     uint8_t language_count;
 } hmi_catalog_t;
-/** @brief 显式声明的数量（包括单语言）；未声明时保留旧目录的 EN/ZH 默认值。 */
+/** @brief 显式声明的数量（包括单语言）；未声明时默认支持中英文。 */
 static inline unsigned hmi_catalog_language_count(const hmi_catalog_t *catalog)
 {
     return catalog && catalog->language_count ? catalog->language_count : 2u;

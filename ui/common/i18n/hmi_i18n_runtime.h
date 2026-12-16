@@ -28,16 +28,12 @@ typedef struct
 /* Reset the registry for a freshly initialised LVGL: default language table, no pack, language 0
    selected. Call it once per LVGL lifetime, before the Product registers. */
 bool hmi_i18n_init(void);
-/* Install the Product's language table. Entry i must carry id i: the id is the persisted language
-   byte, so the numbering (and the default language) belongs to the Product, and the table may hold as
-   many languages as the Product ships. It replaces the built-in default (0 = en, 1 = zh-CN), must
-   outlive LVGL, and installing it again is a no-op. Codes must be unique and non-empty. */
+/* 表下标等于持久化 ID，0 中文（zh-CN 或 zh），1 英语（en），其余语言从 2 连续追加。
+   语言码唯一，表在整个 LVGL 生命周期内有效。单语言表仅含中文。 */
 bool hmi_i18n_register_languages(const hmi_i18n_language_t *table, size_t count);
 size_t hmi_i18n_language_count(void);
-/* Install the Product's translation tables: a NULL terminated list of lv_i18n languages (generated
-   by tools/generate_i18n.py, or by the upstream lv_i18n tool). The first entry is the fallback for
-   texts a language lacks, so it should be English. A Product owns exactly one pack: installing the
-   same pack again is a no-op, a different one is refused. Storage must outlive LVGL. */
+/* 每个 Product 注册一个以 NULL 结束的翻译包。首项为缺译时使用的源语言，
+   顺序独立于语言编号。翻译包在整个 LVGL 生命周期内有效，可重复注册同一份。 */
 bool hmi_i18n_register_pack(const lv_i18n_language_pack_t *pack);
 /* The one place the language changes: every bound label re-translates and re-resolves its face and
    every object registered with hmi_i18n_on_language_change() receives
@@ -45,6 +41,8 @@ bool hmi_i18n_register_pack(const lv_i18n_language_pack_t *pack);
    registered. The persisted snapshot language is the source of truth. */
 bool hmi_i18n_set_language(hmi_language_t language);
 const char *hmi_i18n_language_code(hmi_language_t language);
+/* 按注册的语言码查编号，中文兼容 zh 和 zh-CN。查找失败时保留原值。 */
+bool hmi_i18n_language_id(const char *code, hmi_language_t *id);
 hmi_language_t hmi_i18n_selected_language(void);
 /* Selected language first, then the pack's fallback language, then the tag itself. */
 const char *hmi_i18n_tr(const char *tag);

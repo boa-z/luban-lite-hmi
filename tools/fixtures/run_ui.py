@@ -30,7 +30,7 @@ def main():
     p.add_argument('--runner', type=Path, required=True)
     p.add_argument('--simulator', type=Path, required=True)
     p.add_argument('--capture', type=Path, required=True)
-    p.add_argument('--language', choices=['english','chinese'], default='english')
+    p.add_argument('--language', default='english', help='已注册的语言码，兼容 english 和 chinese')
     a = p.parse_args()
     stream = updates(a.fixture, a.runner.resolve())
     # 在启动 UI 前，先让同一产品的 C core 验证整个更新流。

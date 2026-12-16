@@ -100,9 +100,7 @@ hmi_core_init(&core, &private_catalog, &storage);
 
 ### Product 语言资源
 
-新建模板自带单语言清单、译文与生成检查，主机和固件使用同一注册函数。
-`catalog.language_count` 显式设为 1 时只允许编号 0；设为 0 表示沿用旧目录的两语言默认值。
-语言数量、编号含义和首次启动默认语言应一起声明，不应靠 Framework 的默认语言推断。
+模板包含中英文译文和生成检查，主机与固件共用注册函数。目录语言数为 1 时只启用中文，0 表示使用内置中英文。首次启动语言由 Product 显式指定。
 
 框架只提供翻译**服务**（`ui/common/i18n/hmi_i18n_runtime.h`），措辞全部属于 Product，框架不带可视控件，也不带自己的文字。界面由 Product 用 LVGL 原生控件搭建。
 
@@ -111,11 +109,11 @@ key  →  language catalog (static arrays, generated)  →  text
 ```
 
 - **目录**：生成静态的 lv_i18n 语言包：每种语言一张 `lv_i18n_lang_t` 表（源语言排第一，作回退语言），每对 `<键>.one` / `<键>.other` 进入复数表。运行时没有 JSON 或文件解析；来源留在 Product 里，生成 C 数组。`python tools/generate_i18n.py --product-root products/my-product` 从 `i18n/languages.json` 与每种语言一份扁平的 `<code>.json` 生成，并检查语言编号、键集合、`{n}` 占位符、缺失译文（语言未声明 `complete: false` 时为错误）、所声明字体文件的字形覆盖（阿拉伯文按 LVGL 字形变换后检查）以及 `hmi_i18n_tr("...")` 字面键；`--check` 在已提交的生成文件过期时失败。来源更复杂（客户表、绑定关系）的 Product 可以保留自己的生成器，只要产出同样的翻译包与语言表。 查表运行时是 vendored 的 `ui/common/i18n/lv_i18n` 副本；SDK 的 LVGL 9.1 没有 `lv_translation`。
-- **语言表**：编号属于 Product：`hmi_i18n_register_languages(table, count)` 接收一张表，第 *i* 项的 id 就是 *i*（持久化的语言字节），带唯一的包列名、可选的标签/数值字体和复数规则。它替换内置默认（`0` en、`1` zh-CN），没有数量上限，必须活得比 LVGL 久。编号只能追加；重排会让每份已存设置换了含义。
+- **语言表**：中文（`zh-CN` 或 `zh`）固定为 0，英语（`en`）固定为 1，其他语言从 2 连续追加，最多 255 种。传给 `hmi_i18n_register_languages(table, count)` 的表项包含与数组下标一致的 ID、唯一语言码和可选的标签与数值字体。表在整个 LVGL 生命周期内有效。从英语为 0 的旧编号切换时需区分持久化记录版本。
 - **注册**：在建任何界面之前，从 UI 工厂的 `create()`（固件与主机运行器都会调用的唯一钩子）和/或 `hmi_firmware_composition_t.locale_init` 注册：先语言表，再对每个包调用 `hmi_i18n_register_pack()`。注册幂等，`hmi_i18n_init()` 之后在一个 LVGL 生命周期内有效。两个运行器都会检查 `hmi_catalog_t.language_count` 接受的每个 id 都已注册。
 - **唯一来源**：持久化的 `snapshot.language` 决定语言。主循环在 `present()` 之前调用 `hmi_i18n_set_language()`，LVGL 随后向每个对象发送 `LV_EVENT_TRANSLATION_LANGUAGE_CHANGED`。
 - **绑定而不是重建**：`hmi_i18n_bind_text(label, tag, role)` 一次绑定翻译键与随语言变化的字体；`hmi_i18n_bind_font()` 只绑字体。语言没有该角色的字体时，对象恢复设计时的字体。
-- **回退**：`hmi_i18n_tr()` 先取当前语言，再取已注册包的英文列，最后返回标签本身。生成完整矩阵，绑定的标签就不会显示键名。`hmi_i18n_find()` 是不回退的查找（找不到返回 `NULL`，不产生 LVGL 警告），用于可选覆盖，例如共享键的协议专用措辞。
+- **回退**：`hmi_i18n_tr()` 先取当前语言，再取翻译包首项的源语言，最后返回标签本身。生成完整矩阵，绑定的标签就不会显示键名。`hmi_i18n_find()` 是不回退的查找（找不到返回 `NULL`，不产生 LVGL 警告），用于可选覆盖，例如共享键的协议专用措辞。
 - **模板与复数**：`{0}`–`{9}` 位置占位符由 `hmi_i18n_format()` 按带类型的参数（`hmi_i18n_arg_u/s/str`）展开，不经 printf。复数文字是基标签加 `.one` / `.other`，`hmi_i18n_tr_plural()` 按当前语言的 `hmi_plural_rule_t` 选形式。
 - **多于两种语言**：`hmi_language_t` 仍是持久化字节，含义由 Product 的语言表决定；`hmi_catalog_t.language_count` 声明目录接受多少个 id。只在重启时切换语言的 Product（字体按语言创建）在 `snapshot.language` 里报告正在显示的语言，而不是开机后写入的设置。
 - **字体**：优先用 LVGL 自带的回退链（`lv_font_t.fallback`），不要按语言写分支：语言字体缺的字由同角色的默认字体补。LVGL 的阿拉伯字形变换画的是呈现形；`hmi_i18n_font_isolated_forms()` 用基本字母的字形补上字体缺的孤立形。

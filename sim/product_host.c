@@ -33,8 +33,7 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     unsigned frames = 0;
     bool hidden = false;
     const char *capture = NULL, *fixture = NULL;
-    hmi_language_t language = HMI_LANGUAGE_EN;
-    bool language_override = false;
+    const char *language_code = NULL;
     for (int i = 1; i < argc; ++i)
     {
         if (!strcmp(argv[i], "--smoke")) { hidden = true; frames = 120; }
@@ -44,10 +43,9 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
         else if (!strcmp(argv[i], "--fixture") && i+1 < argc) fixture = argv[++i];
         else if (!strcmp(argv[i], "--set-language") && i+1 < argc)
         {
-            const char *name = argv[++i];
-            if (strcmp(name, "english") && strcmp(name, "chinese")) return 2;
-            language = !strcmp(name, "chinese") ? HMI_LANGUAGE_ZH : HMI_LANGUAGE_EN;
-            language_override = true;
+            language_code = argv[++i];
+            if (!strcmp(language_code, "chinese")) language_code = HMI_LANGUAGE_CODE_ZH;
+            if (!strcmp(language_code, "english")) language_code = HMI_LANGUAGE_CODE_EN;
         }
         else return 2;
     }
@@ -62,8 +60,6 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     if (!s.signals || !s.parameters || !s.faults ||
         !hmi_core_init_with_settings(&core,c,&s,p->initial_settings) ||
         !hmi_runtime_init(&runtime,p,hmi_core_apply,&core)) return 3;
-    if (language_override) core.snapshot.language = language;
-    language = core.snapshot.language;
     hmi_runtime_connection(&runtime,true);
     hmi_core_connection(&core,true,runtime.generation);
     if (p->app_reset) p->app_reset(runtime.generation);
@@ -73,13 +69,28 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     lv_init();
     if (!hmi_i18n_init() || !hmi_host_open(hidden)) return 5;
     if (p->start && !p->start()) return 5;
-    (void)hmi_i18n_set_language(language);
+    /* 先按基础编号初始化。扩展语言表可由 Product 在创建 UI 时注册。 */
+    if (language_code)
+        (void)hmi_i18n_language_id(language_code, &core.snapshot.language);
+    (void)hmi_i18n_set_language(core.snapshot.language);
     /* 端口层在固件里由 INIT_APP_EXPORT 绑定；主机侧必须显式绑定这个固定源。 */
     hmi_wall_clock_bind(sim_clock_read, NULL);
     hmi_wall_clock_bind_set(sim_clock_write, NULL);
     hmi_ui_actions_t actions = {action,&core};
     void *ui = p->ui->create(lv_screen_active(),&actions);
     if (!ui) return 6;
+    if ((language_code && !hmi_i18n_language_id(language_code, &core.snapshot.language)) ||
+        (unsigned)core.snapshot.language >= hmi_catalog_language_count(c) ||
+        !hmi_i18n_set_language(core.snapshot.language))
+    {
+        p->ui->destroy(ui);
+        hmi_host_close();
+        lv_deinit();
+        free(s.signals);
+        free(s.parameters);
+        free(s.faults);
+        return language_code ? 2 : 6;
+    }
     unsigned n;
     for (n=0; (!frames || n<frames) && hmi_host_events(); ++n)
     {

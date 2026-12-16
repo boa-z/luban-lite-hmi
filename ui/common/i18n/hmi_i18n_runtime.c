@@ -3,13 +3,13 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
-/* The numbering a Product gets when it installs no table of its own. */
+/* 内置语言表与 Product 语言表使用相同的前两个编号。 */
 static const hmi_i18n_language_t default_languages[] = {
-    {HMI_LANGUAGE_EN, HMI_LANGUAGE_CODE_EN, NULL, NULL},
-    {HMI_LANGUAGE_ZH, HMI_LANGUAGE_CODE_ZH, NULL, NULL}};
+    [HMI_LANGUAGE_ZH] = {HMI_LANGUAGE_ZH, HMI_LANGUAGE_CODE_ZH, NULL, NULL},
+    [HMI_LANGUAGE_EN] = {HMI_LANGUAGE_EN, HMI_LANGUAGE_CODE_EN, NULL, NULL}};
 static const hmi_i18n_language_t *languages = default_languages;
 static size_t language_total = sizeof(default_languages) / sizeof(default_languages[0]);
-static hmi_language_t selected = HMI_LANGUAGE_EN;
+static hmi_language_t selected = HMI_LANGUAGE_ZH;
 static const lv_i18n_language_pack_t *pack;
 static uint32_t language_event;
 
@@ -36,7 +36,7 @@ static void reset_registry(void)
     __lv_i18n_reset();
     languages = default_languages;
     language_total = sizeof(default_languages) / sizeof(default_languages[0]);
-    selected = HMI_LANGUAGE_EN;
+    selected = HMI_LANGUAGE_ZH;
 }
 /* Ids equal table positions (checked at registration), so the persisted byte indexes the table. */
 static const hmi_i18n_language_t *find_language(hmi_language_t id)
@@ -58,11 +58,17 @@ bool hmi_i18n_init(void)
 }
 bool hmi_i18n_register_languages(const hmi_i18n_language_t *table, size_t count)
 {
-    if (!table || count == 0u)
+    if (!table || count == 0u || count > UINT8_MAX)
         return false;
     for (size_t i = 0u; i < count; ++i)
     {
         if ((size_t)table[i].id != i || !table[i].code || !table[i].code[0])
+            return false;
+        /* 兼容使用 zh 的中文语言包，保留原始 locale 名供 lv_i18n 查找。 */
+        const bool chinese = lv_strcmp(table[i].code, HMI_LANGUAGE_CODE_ZH) == 0 ||
+                             lv_strcmp(table[i].code, "zh") == 0;
+        const bool english = lv_strcmp(table[i].code, HMI_LANGUAGE_CODE_EN) == 0;
+        if (chinese != (i == HMI_LANGUAGE_ZH) || english != (i == HMI_LANGUAGE_EN))
             return false;
         for (size_t j = 0u; j < i; ++j)
             if (lv_strcmp(table[j].code, table[i].code) == 0)
@@ -71,7 +77,7 @@ bool hmi_i18n_register_languages(const hmi_i18n_language_t *table, size_t count)
     languages = table;
     language_total = count;
     if ((size_t)selected >= language_total)
-        selected = HMI_LANGUAGE_EN;
+        selected = HMI_LANGUAGE_ZH;
     apply_locale();
     return true;
 }
@@ -96,7 +102,26 @@ const char *hmi_i18n_language_code(hmi_language_t language)
     const hmi_i18n_language_t *known = find_language(language);
     if (known)
         return known->code;
-    return HMI_LANGUAGE_CODE_EN;
+    return languages[HMI_LANGUAGE_ZH].code;
+}
+bool hmi_i18n_language_id(const char *code, hmi_language_t *id)
+{
+    if (!code || !id)
+        return false;
+    if (lv_strcmp(code, "zh") == 0 || lv_strcmp(code, HMI_LANGUAGE_CODE_ZH) == 0)
+    {
+        *id = HMI_LANGUAGE_ZH;
+        return true;
+    }
+    for (size_t i = 1u; i < language_total; ++i)
+    {
+        if (lv_strcmp(code, languages[i].code) == 0)
+        {
+            *id = languages[i].id;
+            return true;
+        }
+    }
+    return false;
 }
 hmi_language_t hmi_i18n_selected_language(void)
 {

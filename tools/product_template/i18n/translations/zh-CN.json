@@ -1,0 +1,6 @@
+{
+  "language.name.zh": "中文",
+  "language.name.en": "英语",
+  "ui.uptime": "@PRODUCT_ID@ 已运行 {0} 秒",
+  "ui.speed": "速度 {0} m/s ({1})"
+}

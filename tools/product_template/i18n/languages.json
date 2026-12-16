@@ -1,5 +1,5 @@
 {
-  "comment": "语言编号属于 Product，已持久化的编号不能重排。模板只带英语；新增语言时同时提供译文和合适字体。",
+  "comment": "中文 0、英语 1。其他语言从 2 追加。启用中文显示时配置中文字形。",
   "symbol": "product_i18n",
   "source": "en",
   "default": "en",
@@ -7,6 +7,7 @@
   "output": "generated",
   "sources": ["ui"],
   "languages": [
-    {"id": 0, "code": "en", "name_key": "language.name.en", "plural": "one_other"}
+    {"id": 0, "code": "zh-CN", "name_key": "language.name.zh", "plural": "other_only"},
+    {"id": 1, "code": "en", "name_key": "language.name.en", "plural": "one_other"}
   ]
 }
