@@ -1,3 +1,4 @@
+#include "ui/common/i18n/hmi_font.h"
 #include "sim/product_host.h"
 #include "sim/domain_fixture.h"
 #include "runtime/hmi_periodic.h"
@@ -85,6 +86,9 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     {
         p->ui->destroy(ui);
         hmi_host_close();
+#if LV_USE_FREETYPE
+        hmi_font_shutdown();
+#endif
         lv_deinit();
         free(s.signals);
         free(s.parameters);
@@ -111,7 +115,12 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     printf("{\"result\":\"%s\",\"frames\":%u,\"revision\":%u,\"dispatched\":%u,\"language\":\"%s\"}\n",
            pass ? "PASS" : "FAIL",n,(unsigned)core.snapshot.revision,(unsigned)runtime.diagnostics.dispatched,
            hmi_i18n_language_code(core.snapshot.language));
-    p->ui->destroy(ui); hmi_host_close(); lv_deinit();
+    p->ui->destroy(ui);
+    hmi_host_close();
+#if LV_USE_FREETYPE
+    hmi_font_shutdown();
+#endif
+    lv_deinit();
     free(s.signals);free(s.parameters);free(s.faults);
     return pass ? 0 : 8;
 }

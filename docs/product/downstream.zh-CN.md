@@ -64,7 +64,7 @@ UI 主机的合成数据源在 start 之后才推进。Product 自己启动的�
 
 ## 源文件与依赖声明
 
-`product/sources.json` 在共用源文件组之外，可声明 `rtthread`（仅固件）、`host_support`（仅链接进 Host Application）、`include_dirs`（两端共用）和 `host_include_dirs`（仅 Host）。路径必须位于 Product 内且真实存在，头文件路径必须是目录。硬件源文件和主机替身分组列出。主机构建总是从 Framework 根目录开始；Product 可选的 `product/product.cmake` 在全部 Product 目标建立后被包含，用来补充第三方源码的告警、主机依赖（如 FreeType）与资源目录。`lvgl.config` 指定的头文件在主机上同样叠加在 `sim/lv_conf.h` 之后，主机专用的 `LV_*` 选项放在它的 `#ifndef __RTTHREAD__` 分支里。
+`product/sources.json` 在共用源文件组之外，可声明 `rtthread`（仅固件）、`host_support`（仅链接进 Host Application）、`include_dirs`（两端共用）和 `host_include_dirs`（仅 Host）。路径必须位于 Product 内且真实存在，头文件路径必须是目录。硬件源文件和主机替身分组列出。主机构建总是从 Framework 根目录开始；Product 可选的 `product/product.cmake` 在全部 Product 目标建立后被包含，用来补充第三方源码的告警、额外主机依赖。`lvgl.config` 指定的头文件在主机上同样叠加在 `sim/lv_conf.h` 之后，主机专用的 `LV_*` 选项放在它的 `#ifndef __RTTHREAD__` 分支里。
 
 固件可通过 `lvgl.config` 指定 Product 内的配置头；所有翻译单元在 SDK 的 `lv_conf.h` 之后包含它（经 `platform/rtthread/lvgl/lv_conf.h`，它用 `#include_next` 取 SDK 的文件，SDK 源码不改），用来叠加原生 `LV_*` 选项；SDK 已经定义的选项要先 `#undef` 再重新定义（例如 `LV_USE_FREETYPE`）。UI 在 SDK 的 LVGL 线程里运行，栈预算使用 `LPKG_LVGL_THREAD_STACK_SIZE`。
 
@@ -108,7 +108,8 @@ hmi_core_init(&core, &private_catalog, &storage);
 key  →  language catalog (static arrays, generated)  →  text
 ```
 
-- **目录**：生成静态的 lv_i18n 语言包：每种语言一张 `lv_i18n_lang_t` 表（源语言排第一，作回退语言），每对 `<键>.one` / `<键>.other` 进入复数表。运行时没有 JSON 或文件解析；来源留在 Product 里，生成 C 数组。`python tools/generate_i18n.py --product-root products/my-product` 从 `i18n/languages.json` 与每种语言一份扁平的 `<code>.json` 生成，并检查语言编号、键集合、`{n}` 占位符、缺失译文（语言未声明 `complete: false` 时为错误）、所声明字体文件的字形覆盖（阿拉伯文按 LVGL 字形变换后检查）以及 `hmi_i18n_tr("...")` 字面键；`--check` 在已提交的生成文件过期时失败。来源更复杂（客户表、绑定关系）的 Product 可以保留自己的生成器，只要产出同样的翻译包与语言表。 查表运行时是 vendored 的 `ui/common/i18n/lv_i18n` 副本；SDK 的 LVGL 9.1 没有 `lv_translation`。
+- **目录**：生成静态的 lv_i18n 语言包：每种语言一张 `lv_i18n_lang_t` 表（源语言排第一，作回退语言），每对 `<键>.one` / `<键>.other` 进入复数表。运行时没有 JSON 或文件解析；来源留在 Product 里，生成 C 数组。`python tools/generate_i18n.py --product-root products/my-product` 从 `i18n/languages.json` 与每种语言一份扁平的 `<code>.json` 生成，并检查语言编号、键集合、`{n}` 占位符、缺失译文（语言未声明 `complete: false` 时为错误）、所声明字体文件的字形覆盖（阿拉伯文按 LVGL 字形变换后检查）以及 `hmi_i18n_tr("...")` 字面键；`--check` 在已提交的生成文件过期时失败。产品负责业务绑定检查。key_prefix 用于生成消息键宏，symbol_roles 指定专用字体，required_glyphs 指定固定符号，fallbacks 补充回退字形检查。 查表运行时是 vendored 的 `ui/common/i18n/lv_i18n` 副本；SDK 的 LVGL 9.1 没有 `lv_translation`。
+- **FreeType** 在 product/resources.json 中将 data_root 设为 lvgl_src/lvgl_data，在 i18n/languages.json 中将 font_dir 设为 ../lvgl_src/lvgl_data/font。产品 LVGL 配置包含 ui/common/i18n/freetype_config.h。主机构建链接 FreeType 并复制资源到 data/lvgl_data，设备挂载到 /data/lvgl_data。固定角色使用 hmi_font_face，按语言覆盖的角色使用 hmi_font_localized。控件销毁后、退出 LVGL 前调用 hmi_font_shutdown。
 - **语言表**：中文（`zh-CN` 或 `zh`）固定为 0，英语（`en`）固定为 1，其他语言从 2 连续追加，最多 255 种。传给 `hmi_i18n_register_languages(table, count)` 的表项包含与数组下标一致的 ID、唯一语言码和可选的标签与数值字体。表在整个 LVGL 生命周期内有效。从英语为 0 的旧编号切换时需区分持久化记录版本。
 - **注册**：在建任何界面之前，从 UI 工厂的 `create()`（固件与主机运行器都会调用的唯一钩子）和/或 `hmi_firmware_composition_t.locale_init` 注册：先语言表，再对每个包调用 `hmi_i18n_register_pack()`。注册幂等，`hmi_i18n_init()` 之后在一个 LVGL 生命周期内有效。两个运行器都会检查 `hmi_catalog_t.language_count` 接受的每个 id 都已注册。
 - **唯一来源**：持久化的 `snapshot.language` 决定语言。主循环在 `present()` 之前调用 `hmi_i18n_set_language()`，LVGL 随后向每个对象发送 `LV_EVENT_TRANSLATION_LANGUAGE_CHANGED`。

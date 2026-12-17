@@ -38,7 +38,7 @@ PLACEHOLDER = re.compile(r'(?<!\{)\{(\d)\}')
 LITERAL_USE = re.compile(r'\bhmi_i18n_(?:tr|find)\(\s*"([^"\\]+)"\s*\)')
 LANGUAGE_FIELDS = {'id', 'code', 'name_key', 'plural', 'complete', 'enabled', 'fonts', 'comment'}
 MANIFEST_FIELDS = {'comment', 'symbol', 'source', 'default', 'translations', 'output', 'font_dir', 'fonts',
-                   'symbol_roles', 'languages', 'sources'}
+                   'symbol_roles', 'languages', 'sources', 'key_prefix', 'required_glyphs', 'fallbacks'}
 
 
 class I18nError(Exception):
@@ -101,7 +101,7 @@ def load_manifest(path):
         elif 'id' in item:
             fail(f'{path}: 未启用的 {code} 不能占用语言编号')
     ids = [item.get('id') for item in enabled]
-    if ids != list(range(len(enabled))):
+    if any(type(value) is not int for value in ids) or ids != list(range(len(enabled))):
         fail(f'{path}: 启用语言的 id 必须按顺序写成 0..{len(enabled) - 1}（id 是持久化的语言字节，不能重排）')
     if len(enabled) > 255:
         fail(f'{path}: language_count 最多支持 255 种语言')
@@ -242,7 +242,7 @@ def check_glyphs(manifest_path, manifest, enabled, keys, columns):
     def cmap(name):
         if name not in cache:
             path = directory / name
-            if not path.is_file():
+            if Path(name).name != name or name not in {p.name for p in directory.glob("*")} or not path.is_file():
                 fail(f'字体文件不存在：{path}')
             cache[name] = read_cmap(path)
         return cache[name]
@@ -252,13 +252,24 @@ def check_glyphs(manifest_path, manifest, enabled, keys, columns):
     symbol_roles = set(manifest.get('symbol_roles', []))
     if symbol_roles - set(roles):
         fail(f'symbol_roles 不是已声明的字体角色：{sorted(symbol_roles - set(roles))}')
+    required = manifest.get('required_glyphs', {})
+    fallbacks = manifest.get('fallbacks', {})
+    if (set(required) | set(fallbacks)) - set(roles):
+        fail('字形或回退配置包含未知字体角色')
     for item in enabled:
         text = set(''.join(columns[item['code']])) - {'\n'}
-        for role in (role for role in roles if role not in symbol_roles):
+        for role in roles:
             face = item.get('fonts', {}).get(role, defaults[role])
             have = cmap(face) | cmap(defaults[role])
+            for other in fallbacks.get(role, []):
+                if other not in defaults:
+                    fail(f'{role}: 未知回退字体 {other}')
+                have |= cmap(item.get('fonts', {}).get(other, defaults[other]))
             lost = []
-            for char in sorted(text):
+            chars = set(required.get(role, ''))
+            if role not in symbol_roles:
+                chars.update(text)
+            for char in sorted(chars):
                 if char in forms:
                     # 不与后一字连写的字母，"词首形"就是孤立形。
                     isolated = forms[char][3]
@@ -328,6 +339,17 @@ def render(manifest_path, manifest, enabled, keys, columns):
               f'/* 各语言名称的消息键（语言选择页），按语言编号。 */\n',
               f'extern const char *const {symbol}_name_keys[{upper}_LANGUAGE_COUNT];\n']
     source = [banner, f'#include "{symbol}.h"\n#include <stddef.h>\n']
+    if 'key_prefix' in manifest:
+        prefix = manifest['key_prefix']
+        if not re.fullmatch(r'[A-Z][A-Z0-9_]*', prefix):
+            fail('key_prefix 必须是大写 C 标识符')
+        names = set()
+        for key in keys:
+            name = prefix + '_' + re.sub(r'[^A-Za-z0-9]+', '_', key).upper()
+            if name in names:
+                fail(f'消息键生成了重复宏 {name}')
+            names.add(name)
+            header.append(f'#define {name} {c_string(key)}\n')
     idents = [identifier(item['code']) for item in enabled]
     if len(set(idents)) != len(idents):
         fail('语言码转成 C 标识符后重复：' + ', '.join(item['code'] for item in enabled))
