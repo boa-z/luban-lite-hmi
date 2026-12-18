@@ -1,10 +1,4 @@
 #include "diagnostics/hmi_trace.h"
-#include <string.h>
-void hmi_trace_init(hmi_trace_t *t)
-{
-    if (t)
-        memset(t, 0, sizeof(*t));
-}
 void hmi_trace_append(hmi_trace_t *t, uint32_t now, uint16_t module, uint16_t event, uint32_t a,
                         uint32_t b)
 {

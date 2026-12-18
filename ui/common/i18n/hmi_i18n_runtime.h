@@ -31,7 +31,6 @@ bool hmi_i18n_init(void);
 /* 表下标等于持久化 ID，0 中文（zh-CN 或 zh），1 英语（en），其余语言从 2 连续追加。
    语言码唯一，表在整个 LVGL 生命周期内有效。单语言表仅含中文。 */
 bool hmi_i18n_register_languages(const hmi_i18n_language_t *table, size_t count);
-size_t hmi_i18n_language_count(void);
 /* 每个 Product 注册一个以 NULL 结束的翻译包。首项为缺译时使用的源语言，
    顺序独立于语言编号。翻译包在整个 LVGL 生命周期内有效，可重复注册同一份。 */
 bool hmi_i18n_register_pack(const lv_i18n_language_pack_t *pack);
@@ -51,9 +50,6 @@ const char *hmi_i18n_tr_in(hmi_language_t language, const char *tag);
 /* The selected language's text for tag, or NULL when the pack does not translate it: no fallback,
    for optional overrides such as a protocol-specific wording of a shared key. */
 const char *hmi_i18n_find(const char *tag);
-/* Plural lookup: the text of the form the selected language's plural rule picks for count, from the
-   plural tables of the pack. Returns tag itself when the pack has no such form. */
-const char *hmi_i18n_tr_plural(const char *tag, unsigned count);
 
 /* Typed template arguments. Templates use {0}..{9}; "{{" and "}}" are literal braces. Unlike printf
    the template is data, so a translator can reorder arguments and a bad template cannot read the
@@ -63,13 +59,11 @@ typedef struct
     enum
     {
         HMI_I18N_ARG_U32,
-        HMI_I18N_ARG_S32,
         HMI_I18N_ARG_STR
     } kind;
     union
     {
         uint32_t u32;
-        int32_t s32;
         const char *str;
     } value;
 } hmi_i18n_arg_t;
@@ -77,12 +71,6 @@ static inline hmi_i18n_arg_t hmi_i18n_arg_u(uint32_t value)
 {
     hmi_i18n_arg_t arg = {HMI_I18N_ARG_U32, {0}};
     arg.value.u32 = value;
-    return arg;
-}
-static inline hmi_i18n_arg_t hmi_i18n_arg_s(int32_t value)
-{
-    hmi_i18n_arg_t arg = {HMI_I18N_ARG_S32, {0}};
-    arg.value.s32 = value;
     return arg;
 }
 static inline hmi_i18n_arg_t hmi_i18n_arg_str(const char *value)

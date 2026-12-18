@@ -10,7 +10,7 @@ static void diag_sync(hmi_runtime_t *r)
 }
 static hmi_protocol_services_t services_of(const hmi_runtime_t *r)
 {
-    return (hmi_protocol_services_t){r->update, r->update_context, r->tx, r->diag};
+    return (hmi_protocol_services_t){r->update, r->update_context, r->tx};
 }
 static const hmi_protocol_binding_t *binding_of(const hmi_runtime_t *r, hmi_frame_route_owner_t owner)
 {
@@ -152,7 +152,7 @@ bool hmi_runtime_command(hmi_runtime_t *r, const hmi_command_t *command)
 {
     hmi_frame_route_owner_t owner = 0;
     if (!r || !r->connected || !command || !r->product->command_route ||
-        !r->product->command_route(r->product->command_route_context, command, &owner))
+        !r->product->command_route(command, &owner))
         return false;
     const hmi_protocol_binding_t *b = binding_of(r, owner);
     if (!b || !b->adapter || !b->adapter->command)

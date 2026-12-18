@@ -82,48 +82,15 @@ config AIC_HMI_WATCHDOG
       after its first successful presentation. A stalled owner withholds the watchdog feed.
       Boards without a "wdt" device and the startup phase are never reset. Thresholds are
       board budgets in platform/rtthread/hmi_watchdog_budget.h.
-config AIC_HMI_BLACKBOX
-    bool "Record runtime diagnostics on a mounted TF card"
-    depends on RT_USING_DFS && DFS_USING_POSIX && RT_USING_DFS_ELMFAT && !RT_USING_SMP
-    default n
-config AIC_HMI_BLACKBOX_DEVICE
-    string "Black box block device"
-    depends on AIC_HMI_BLACKBOX
-    default "sd1"
-config AIC_HMI_BLACKBOX_MOUNT
-    string "Black box mount path"
-    depends on AIC_HMI_BLACKBOX
-    default "/sdcard"
-config AIC_HMI_DISPLAY_GAMMA
-    int "Display gamma in percent (100 = display engine default, no correction)"
-    default 100
-    range 50 300
-    help
-      Loads a per-channel gamma curve into the display engine once the display has started, to
-      compensate panels that look washed out next to the simulator. Values above 100 darken the
-      mid-tones and make mixed colours more saturated; black, white and the pure primaries stay
-      put. The SDK colour adjustment (brightness/contrast/saturation) only affects the video
-      layer, so it cannot change the LVGL picture. Bench values found with a panel tuning tool
-      (for example hmi_color from Luban-Lite Display Lab) are set here.
-config AIC_HMI_DISPLAY_CCM
-    string "Display CCM table, 12 taps (empty = display engine default)"
-    default ""
-    help
-      Loads a 3x4 colour-correction matrix into the display engine once the display has started:
-      three Q8 gains and one 9-bit offset per output row (red, green, blue). Taps are decimal or
-      hex with 0x / a leading 0 (two's complement, 0xFFD8 = -40), so the table printed by
-      Display Lab's hmi_color ccm can be pasted directly, for example the identity matrix:
-        "0x0100 0x0000 0x0000 0x0000 0x0000 0x0100 0x0000 0x0000 0x0000 0x0000 0x0100 0x0000"
-      An empty value keeps the display engine default (identity, no correction).
 config AIC_HMI_EXTRA_COMPONENTS
     string "Extra components linked into the firmware"
     default ""
     help
       Space-separated directories, relative to this application, each with a SConscript that
-      returns a DefineGroup, for example ../luban-lite-display-lab for the Luban-Lite Display
-      Lab bench tools. Keep them inside the SDK tree so their objects land in output/. A listed
-      directory without a SConscript stops the build. The HMI_EXTRA_COMPONENTS environment
-      variable overrides this setting for one build. Release firmware lists none.
+      returns a DefineGroup, for example a Product HIL firmware component. Keep them inside the
+      SDK tree so their objects land in output/. A listed directory without a SConscript stops
+      the build. The HMI_EXTRA_COMPONENTS environment variable overrides this setting for one
+      build. Release firmware lists none.
 
 endif
 endmenu

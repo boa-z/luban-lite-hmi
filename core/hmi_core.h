@@ -15,9 +15,9 @@ typedef struct hmi_core
     hmi_core_storage_t storage;
 } hmi_core_t;
 /**
- * @brief 绑定目录与存储，并把信号复位为 UNKNOWN、参数复位为 initial、故障复位为未激活。
+ * @brief 绑定目录与存储，并把信号复位为 UNKNOWN、参数复位为 initial。
  *
- * 目录不合法（身份为零或重复、监视项无法解析、参数范围异常）或任一容量不足时返回 false，
+ * 目录不合法（身份为零或重复、参数范围异常）或任一容量不足时返回 false，
  * 此时既不写 core 也不写 storage。仅在启动阶段调用一次，不阻塞、不持锁。
  */
 bool hmi_core_init(hmi_core_t *core, const hmi_catalog_t *catalog, const hmi_core_storage_t *storage);
@@ -36,10 +36,6 @@ void hmi_core_tick(hmi_core_t *core, uint32_t now_ms);
 void hmi_core_connection(hmi_core_t *core, bool connected, uint32_t generation);
 /** @brief 应用 UI 设置动作；越界或未知类别返回 false 且不改变状态。只在运行时线程调用。 */
 bool hmi_core_action(hmi_core_t *core, const hmi_action_t *action);
-/** @brief 只校验不写入：按身份检查参数值域，单位与范围由产品目录定义。 */
-bool hmi_core_parameter_valid(const hmi_core_t *core, uint16_t id, float value);
-/** @brief 校验通过后写入参数；失败时不改变现值。 */
-bool hmi_core_parameter(hmi_core_t *core, uint16_t id, float value);
 /** @brief 绑定诊断及公共 Domain 视图；目录/存储/诊断实例须覆盖绑定期，owner 线程调用。 */
 void hmi_core_bind_diagnostics(hmi_core_t *core, hmi_diagnostics_t *diag);
 #endif

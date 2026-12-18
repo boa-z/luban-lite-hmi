@@ -12,8 +12,6 @@ typedef struct
     bool (*locale_init)(void);
     /** @brief 运行时线程启动时调用一次，可在打开总线前初始化已绑定的 Core。 */
     bool (*runtime_init)(struct hmi_core *core);
-    /** @brief 本机动作应用后通知 Product，不得执行阻塞 I/O。 */
-    void (*action_applied)(uint32_t now_ms);
 } hmi_firmware_composition_t;
 bool hmi_firmware_compose(hmi_firmware_composition_t *out);
 #endif

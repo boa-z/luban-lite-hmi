@@ -19,7 +19,7 @@ static size_t rx_pending;
 static uint32_t rx_cost_ms;
 static uint32_t written[128];
 static bool failWrite, failConfigure, expireDuringCheck;
-static unsigned settings_boots, resets, action_notifications;
+static unsigned settings_boots, resets;
 static bool settings_load_ok;
 uint32_t hmi_board_now_ms(void)
 {
@@ -149,11 +149,6 @@ static void reset_product(uint32_t session)
     CHECK(session != 0u);
     ++resets;
 }
-static void notify_action(uint32_t time)
-{
-    CHECK(time == now);
-    ++action_notifications;
-}
 static void check_no_ui_startup(void)
 {
     static const hmi_catalog_t catalog = {0};
@@ -163,7 +158,7 @@ static void check_no_ui_startup(void)
     CHECK(hmi_core_init(&core, &catalog, &storage));
     CHECK(hmi_runtime_init(&runtime, &product, hmi_core_apply, &core));
     config = (hmi_execution_config_t){
-        .product = &product, .core = &core, .runtime_init = load_settings, .action_applied = notify_action};
+        .product = &product, .core = &core, .runtime_init = load_settings};
     CHECK(!app_start() && settings_boots == 0u && resets == 0u);
     settings_load_ok = true;
     CHECK(app_start() && settings_boots == 1u && resets == 1u && core.snapshot.connected);
@@ -172,7 +167,7 @@ static void check_no_ui_startup(void)
     const hmi_action_t set = {.kind = HMI_ACTION_BRIGHTNESS, .value = 64};
     CHECK(rt_mq_send(&actions, &set, sizeof(set)) == RT_EOK);
     apply_actions(now);
-    CHECK(core.snapshot.brightness == 64u && action_notifications == 1u);
+    CHECK(core.snapshot.brightness == 64u);
     config.core = NULL;
 }
 static void check_app_wait(void)

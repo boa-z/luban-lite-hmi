@@ -1,7 +1,6 @@
 #define LOG_TAG "hmi.wdog"
 #define LOG_LVL LOG_LVL_INFO
 #include "platform/rtthread/hmi_watchdog_port.h"
-#include "platform/rtthread/hmi_blackbox.h"
 #include "platform/rtthread/hmi_execution_port.h"
 #include "platform/rtthread/hmi_watchdog_budget.h"
 #include "runtime/hmi_watchdog.h"
@@ -67,15 +66,10 @@ static void watchdog_entry(void *parameter)
                 rt_exit_critical();
                 if (feed)
                 {
-                    const rt_err_t result =
-                        rt_device_control(wdt_device, RT_DEVICE_CTRL_WDT_KEEPALIVE, RT_NULL);
-                    hmi_bb_watchdog(now, result == RT_EOK ? HMI_BB_WDT_FEED : HMI_BB_WDT_FEED_ERROR,
-                                    HMI_WATCHDOG_CHANNELS);
-                    (void)result;
+                    (void)rt_device_control(wdt_device, RT_DEVICE_CTRL_WDT_KEEPALIVE, RT_NULL);
                 }
                 else
                 {
-                    hmi_bb_watchdog(now, HMI_BB_WDT_WITHHELD, state.stalled);
                     if (now - last_report > 1000u)
                     {
                         /* 状态变化后仍停滞，最多每秒上报一次，避免监督线程自己刷屏。 */

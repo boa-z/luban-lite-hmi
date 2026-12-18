@@ -2,7 +2,6 @@
 #define HMI_PROTOCOL_H
 #include "contracts/hmi_can_frame.h"
 #include "contracts/hmi_domain.h"
-struct hmi_diagnostics;
 /** @brief 同步提交 Domain 更新；返回是否接受更新。 */
 typedef bool (*hmi_update_sink_t)(void *context, const hmi_update_t *update);
 /** @brief 排队帧的发送约束；结构复制入队，context 必须保持到队列排空。
@@ -58,14 +57,13 @@ typedef struct
 /**
  * @brief 适配器可用的协议服务，只在回调期间有效。
  *
- * update 写入持续 Domain 信号；tx 为板级发送端口；diagnostics 为可选观测实例。
+ * update 写入持续 Domain 信号；tx 为板级发送端口。
  */
 typedef struct
 {
     hmi_update_sink_t update;
     void *update_context;
     const hmi_can_tx_port_t *tx;
-    struct hmi_diagnostics *diagnostics;
 } hmi_protocol_services_t;
 /**
  * @brief 有状态协议适配器（SDO 客户端/服务端、CANopenNode 包装、私有握手等）。

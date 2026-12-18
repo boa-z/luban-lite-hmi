@@ -33,12 +33,6 @@ Linux CI 使用 `ubuntu-latest`。SDL 运行时可设置 `SDL_VIDEODRIVER=dummy`
 cmake -S . -B build-private -DHMI_PRODUCT_ROOT=/path/to/product
 ```
 
-创建只有目录、LVGL UI 和本地业务的 Product 模板（加 `--can` 带上由 DBC 生成的 CAN 解码）：
-
-```sh
-python tools/create_product.py --id my-product --output ../my-product
-```
-
 Product manifest、SDK OneStep 构建方式见[构建与 Product 指南](docs/build/build.zh-CN.md)。
 
 ## 固件边界（Firmware boundary）

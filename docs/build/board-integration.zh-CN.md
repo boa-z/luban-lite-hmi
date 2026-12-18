@@ -20,7 +20,6 @@
 | `AIC_HMI_DISPLAY_EXCLUSIVE` | y | LVGL 启动前关闭视频层与额外 UI 矩形并把 UI alpha 设为 255；Product 要显示摄像头或视频时选 n |
 | `AIC_HMI_BACKLIGHT` | y（需要 `AIC_PWM_BACKLIGHT`） | 用亮度设置驱动 SDK 背光通道 `AIC_PWM_BACKLIGHT_CHANNEL`；Product 自己控制背光时选 n |
 | `AIC_HMI_BACKLIGHT_PERIOD_NS`、`AIC_HMI_BACKLIGHT_FLOOR_PERCENT` | 20000、10 | 占空比 = 底座 + 亮度 × (100 − 底座) / 100 |
-| `AIC_HMI_DISPLAY_GAMMA`、`AIC_HMI_DISPLAY_CCM` | 100、空 | 面板色彩校正，见[诊断](../runtime/diagnostics.zh-CN.md) |
 
 CAN 速率是持久化设置（125、250 或 500 kbit/s），所有已打开的总线共用；它在总线打开前锁存，修改后重启生效。
 

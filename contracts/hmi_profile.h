@@ -12,9 +12,4 @@ typedef struct
     uint64_t capabilities;
     bool confirmed;
 } hmi_profile_t;
-static inline bool hmi_profile_matches(const hmi_profile_t *profile, uint32_t generation)
-{
-    return profile && profile->confirmed && profile->family != 0u && generation != 0u &&
-           profile->generation == generation;
-}
 #endif

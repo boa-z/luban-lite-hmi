@@ -66,7 +66,7 @@ for area in ('protocols', 'core', 'diagnostics'):
             errors.append(f'{file.relative_to(ROOT)} formats output in a hot-path layer')
 manifest=json.loads((ROOT/'cmake/sources.json').read_text(encoding='utf-8'))
 # 框架是多 Product 的运行平台而不是仪表控件库：ui/common 只有翻译服务，可视控件属于 Product，
-# 显示台架工具（色卡、实时调色、AiPQ 接管）属于独立的 Luban-Lite Display Lab。
+# 显示台架工具（色卡、实时调色、AiPQ 接管）不属于框架共享能力。
 for entry in (ROOT/'ui/common').iterdir():
     if entry.name != 'i18n':
         errors.append(f'ui/common/{entry.name} is not a shared capability (visual widgets belong to Products)')
@@ -96,18 +96,16 @@ for file in (ROOT/'ui/common').rglob('*'):
     text=file.read_text(encoding='utf-8')
     for symbol in identities:
         if re.search(r'\b'+symbol+r'\b', text): errors.append(f'{file.relative_to(ROOT)} names a product identity: {symbol}')
-# 公共代码不得替产品设定上限：容量宏、定长域数组、单个故障位字，都是把某一个产品的规模写进所有产品的三种写法。
+# 公共代码不得替产品设定上限：容量宏与定长域数组，都是把某一个产品的规模写进所有产品的写法。
 for area in ('contracts','core','runtime'):
     for file in (ROOT/area).rglob('*'):
         if file.suffix not in ('.c','.h'): continue
         text=file.read_text(encoding='utf-8')
         for macro in re.findall(r'#\s*define[s*[A-Z][A-Z0-9_]+(HMI_[A-Z0-9_]+)', text):
-            if re.search(r'SIGNAL|PARAMETER|MONITOR|FAULT', macro) and re.search(r'CAPACITY|COUNT|SLOTS|SIZE', macro):
+            if re.search(r'SIGNAL|PARAMETER|MONITOR', macro) and re.search(r'CAPACITY|COUNT|SLOTS|SIZE', macro):
                 errors.append(f'{file.relative_to(ROOT)} caps a product table: {macro}')
-        if re.search(r'\bhmi_(?:value_t|fault_state_t)[s*[A-Z][A-Z0-9_]+\w+\s*\[', text):
+        if re.search(r'\bhmi_value_t[s*[A-Z][A-Z0-9_]+\w+\s*\[', text):
             errors.append(f'{file.relative_to(ROOT)} declares fixed-size domain storage')
-        if re.search(r'\bactive_faults\b', text):
-            errors.append(f'{file.relative_to(ROOT)} folds fault state into one word')
         # 参数类型和借用指针属于框架；具体远端参数及本地设置目录只属于 Product。
         # 去掉注释和字符串，避免文档示例误报；此检查不替代宏展开和类型别名评审。
         declarations = re.sub(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"', '', text, flags=re.S)

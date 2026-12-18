@@ -14,7 +14,7 @@ Use the [Demo Product handbook](../../products/demo/README.md) and its [actual S
 
 Framework documentation describes reusable contracts, build tools and integration. Demo requirements, protocol, UI, assets, screenshots and validation belong in the Demo repository. Customer equivalents belong in their private Product. Do not duplicate those documents under Framework `docs/`.
 
-The Framework carries no example Products. A second Product for a regression or replaceability check belongs in its own repository and is selected with `HMI_PRODUCT_ROOT`; Framework tests that need one generate it from `tools/product_template`.
+The Framework carries no example Products. A second Product for a regression or replaceability check belongs in its own repository and is selected with `HMI_PRODUCT_ROOT`.
 
 ## Develop and update a Product
 

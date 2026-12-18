@@ -14,7 +14,7 @@
 
 Framework 文档描述可复用契约、构建工具与集成。Demo 的需求、协议、UI、资源、截图和验证属于 Demo 仓库；客户对应资料属于私有 Product。不要在 Framework `docs/` 中复制这些文档。
 
-Framework 不携带示例 Product。用于回归或可替换性检查的第二个 Product 放在独立仓库，通过 `HMI_PRODUCT_ROOT` 选择；需要它的 Framework 测试从 `tools/product_template` 临时生成。
+Framework 不携带示例 Product。用于回归或可替换性检查的第二个 Product 放在独立仓库，通过 `HMI_PRODUCT_ROOT` 选择。
 
 ## 开发与更新 Product
 

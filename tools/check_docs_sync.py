@@ -22,8 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 ROOT_DOCS = ["README.md"]
 EXTRA_DOCS = [
     "platform/rtthread/README.md",
-    "tools/product_template/README.md",
-    "tools/product_template/assets/README.md",
 ]
 
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")

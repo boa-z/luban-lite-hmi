@@ -11,7 +11,6 @@ typedef struct
     const hmi_product_t *product;
     hmi_core_t *core;
     bool (*runtime_init)(hmi_core_t *core);
-    void (*action_applied)(uint32_t now_ms);
     /** @brief 发布给 UI 的快照副本存储，不得与 Core 或 UI 自己的副本重叠。 */
     hmi_core_storage_t published_storage;
     /** @brief 公共诊断实例（MSH `hmi` 查询），由 hmi_debug_lock 保护。 */

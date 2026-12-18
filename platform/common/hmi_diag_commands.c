@@ -56,15 +56,14 @@ bool hmi_diag_query(int argc, const char *const *argv, hmi_diag_query_t *q)
 const char *hmi_trace_module_name(uint16_t module)
 {
     static const char *const names[] = {"UNKNOWN", "RUNTIME", "CAN",    "UNKNOWN",
-                                        "UNKNOWN", "DOMAIN",  "PRODUCT"};
+                                        "UNKNOWN", "DOMAIN"};
     return module < sizeof(names) / sizeof(names[0]) ? names[module] : "UNKNOWN";
 }
 const char *hmi_trace_event_name(uint16_t m, uint16_t e)
 {
     static const char *const runtime[] = {"CONNECT", "DISCONNECT", "UNKNOWN", "UNKNOWN", "INVALID_FRAME"};
-    static const char *const can[] = {"RX_DROP", "TX_BUSY", "ERROR"};
+    static const char *const can[] = {"RX_DROP", "UNKNOWN", "ERROR"};
     static const char *const domain[] = {"STALE", "RECOVER", "SOURCE_SWITCH", "ERROR"};
-    static const char *const product[] = {"READY", "FAILED"};
     const char *const *names = NULL;
     size_t n = 0;
 #define NAMES(a)                                                                                             \
@@ -79,8 +78,6 @@ const char *hmi_trace_event_name(uint16_t m, uint16_t e)
         NAMES(can);
     case HMI_TRACE_DOMAIN:
         NAMES(domain);
-    case HMI_TRACE_PRODUCT:
-        NAMES(product);
     default:
         break;
     }
@@ -114,8 +111,8 @@ static void can(const hmi_diag_snapshot_t *s, unsigned bus, hmi_diag_line_fn emi
         line(emit, ctx, "can%u open=%u bitrate=%lu", bus, d->open, U(d->bitrate));
     else
         line(emit, ctx, "can%u open=unavailable bitrate=unavailable", bus);
-    line(emit, ctx, "can%u rx=%lu tx=%lu drop=%lu tx_busy=%lu rx_error=%lu tx_error=%lu", bus, U(d->rx),
-         U(d->tx), U(d->rx_drop), U(d->tx_busy), U(d->rx_error), U(d->tx_error));
+    line(emit, ctx, "can%u rx=%lu tx=%lu drop=%lu rx_error=%lu tx_error=%lu", bus, U(d->rx),
+         U(d->tx), U(d->rx_drop), U(d->rx_error), U(d->tx_error));
     if (d->rx_seen)
         line(emit, ctx, "can%u last_rx_age_ms=%lu", bus, U(s->uptime_ms - d->last_rx_ms));
     else
@@ -133,8 +130,8 @@ static void domain(const hmi_diag_snapshot_t *s, hmi_diag_line_fn emit, void *ct
         emit(ctx, "domain unavailable");
         return;
     }
-    line(emit, ctx, "domain signals=%lu parameters=%lu faults=%lu generation=%lu revision=%lu connected=%u",
-         U(d->signals), U(d->parameters), U(d->faults), U(d->generation), U(d->revision), d->connected);
+    line(emit, ctx, "domain signals=%lu parameters=%lu generation=%lu revision=%lu connected=%u",
+         U(d->signals), U(d->parameters), U(d->generation), U(d->revision), d->connected);
     line(emit, ctx, "domain updates=%lu stale=%lu valid=%lu source_switch=%lu error=%lu", U(d->updates),
          U(d->stale_transition), U(d->valid_transition), U(d->source_switch), U(d->error_updates));
 }

@@ -35,14 +35,12 @@ static bool ids_valid(const void *table, size_t count, size_t stride, size_t off
 static bool catalog_valid(const hmi_catalog_t *catalog)
 {
     if (!catalog || (catalog->signal_count && !catalog->signals) ||
-        (catalog->parameter_count && !catalog->parameters) || (catalog->fault_count && !catalog->faults))
+        (catalog->parameter_count && !catalog->parameters))
         return false;
     if (!ids_valid(catalog->signals, catalog->signal_count, sizeof(*catalog->signals),
                    offsetof(hmi_signal_def_t, id)) ||
         !ids_valid(catalog->parameters, catalog->parameter_count, sizeof(*catalog->parameters),
-                   offsetof(hmi_parameter_def_t, id)) ||
-        !ids_valid(catalog->faults, catalog->fault_count, sizeof(*catalog->faults),
-                   offsetof(hmi_fault_def_t, id)))
+                   offsetof(hmi_parameter_def_t, id)))
         return false;
     for (size_t i = 0; i < catalog->parameter_count; ++i)
     {
@@ -62,21 +60,18 @@ bool hmi_core_init(hmi_core_t *core, const hmi_catalog_t *catalog, const hmi_cor
 {
     if (!core || !storage || !catalog_valid(catalog) || catalog->signal_count > storage->signal_capacity ||
         catalog->parameter_count > storage->parameter_capacity ||
-        catalog->fault_count > storage->fault_capacity || (catalog->signal_count && !storage->signals) ||
-        (catalog->parameter_count && !storage->parameters) || (catalog->fault_count && !storage->faults))
+        (catalog->signal_count && !storage->signals) ||
+        (catalog->parameter_count && !storage->parameters))
         return false;
     memset(core, 0, sizeof(*core));
     core->storage = *storage;
     core->snapshot.catalog = catalog;
     core->snapshot.signals = storage->signals;
     core->snapshot.parameters = storage->parameters;
-    core->snapshot.faults = storage->faults;
     for (size_t i = 0; i < catalog->signal_count; ++i)
         core->snapshot.signals[i] = hmi_value_unknown();
     for (size_t i = 0; i < catalog->parameter_count; ++i)
         core->snapshot.parameters[i] = catalog->parameters[i].initial;
-    for (size_t i = 0; i < catalog->fault_count; ++i)
-        core->snapshot.faults[i] = (hmi_fault_state_t){catalog->faults[i].id, false};
     core->snapshot.brightness = 80;
     core->snapshot.can_rate = HMI_CAN_RATE_500K;
     return true;
@@ -111,9 +106,6 @@ bool hmi_core_apply(void *context, const hmi_update_t *update)
         value.state = HMI_VALUE_ERROR;
     }
     const hmi_value_t current = core->snapshot.signals[index];
-    const hmi_source_policy_fn_t policy = core->snapshot.catalog->source_policy;
-    if (policy && !policy(core->snapshot.catalog->source_policy_context, update->signal, &value, &current))
-        return false;
     HMI_DIAG_INC(core->diag, domain, updates);
     if (value.state == HMI_VALUE_ERROR)
         HMI_DIAG_INC(core->diag, domain, error_updates);
@@ -179,27 +171,6 @@ void hmi_core_connection(hmi_core_t *core, bool connected, uint32_t generation)
     if (changed)
         ++core->snapshot.revision;
 }
-bool hmi_core_parameter_valid(const hmi_core_t *core, uint16_t id, float value)
-{
-    if (!core || !isfinite(value))
-        return false;
-    size_t index = hmi_catalog_parameter_index(core->snapshot.catalog, id);
-    if (index >= core->snapshot.catalog->parameter_count)
-        return false;
-    const hmi_parameter_def_t *p = &core->snapshot.catalog->parameters[index];
-    return value >= p->min && value <= p->max;
-}
-bool hmi_core_parameter(hmi_core_t *core, uint16_t id, float value)
-{
-    if (!hmi_core_parameter_valid(core, id, value))
-        return false;
-    size_t index = hmi_catalog_parameter_index(core->snapshot.catalog, id);
-    if (core->snapshot.parameters[index] == value)
-        return true;
-    core->snapshot.parameters[index] = value;
-    ++core->snapshot.revision;
-    return true;
-}
 bool hmi_core_action(hmi_core_t *core, const hmi_action_t *action)
 {
     if (!action || !isfinite(action->value))
@@ -224,8 +195,6 @@ bool hmi_core_action(hmi_core_t *core, const hmi_action_t *action)
         core->snapshot.brightness = next_brightness;
         ++core->snapshot.revision;
         return true;
-    case HMI_ACTION_PARAMETER:
-        return hmi_core_parameter(core, action->id, action->value);
     case HMI_ACTION_LANGUAGE:
         if (!(action->value >= 0.0f) ||
             action->value >= (float)hmi_catalog_language_count(core->snapshot.catalog) ||

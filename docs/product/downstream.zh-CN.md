@@ -11,7 +11,7 @@ git clone PRODUCT_REPOSITORY products/my-product
 cmake -S . -B build-my-product -G Ninja -DHMI_PRODUCT_ROOT=products/my-product
 ```
 
-固件在板级 defconfig 里用 `CONFIG_AIC_HMI_PRODUCT_ROOT="products/my-product"` 指定 Product。没有任何机制固定 Product 提交，所以每次发布构建都要记录 Product、框架与 SDK 的提交。新 Product 用 `python tools/create_product.py --id my-product --output products/my-product` 起步：模板只有目录、LVGL UI 和一段本地业务（`app_tick`），不打开任何总线；加 `--can` 会带上一路由 DBC 生成的 CAN 解码与路由。接入新 Product 不需要修改框架源码。不要在 `contracts`、`core`、`runtime`、`protocols/common` 或 `ui/common` 里加入客户符号；缺少的通用能力向框架提出。
+固件在板级 defconfig 里用 `CONFIG_AIC_HMI_PRODUCT_ROOT="products/my-product"` 指定 Product。没有任何机制固定 Product 提交，所以每次发布构建都要记录 Product、框架与 SDK 的提交。接入新 Product 不需要修改框架源码。不要在 `contracts`、`core`、`runtime`、`protocols/common` 或 `ui/common` 里加入客户符号；缺少的通用能力向框架提出。
 
 ## Product 提供什么
 
@@ -26,14 +26,14 @@ Product 设置负责默认值、合法范围、存储值修复和运行时效果
 并检查设备操作结果。
 
 启动回调不访问 LVGL，也不在协议首帧、首个 tick 或页面创建时补调用。
-`hmi_firmware_compose()` 只装配存储，`locale_init()` 只注册语言资源；可选的 `runtime_init` 在打开总线前接收已初始化的 Core。`action_applied` 可在本机动作成功后调度非阻塞保存。
+`hmi_firmware_compose()` 只装配存储，`locale_init()` 只注册语言资源；可选的 `runtime_init` 在打开总线前接收已初始化的 Core。
 UI 主机的合成数据源在 start 之后才推进。Product 自己启动的硬件 worker 必须遵守自己的状态同步边界。
 
 `hmi_product_get()` 返回一个静态的 `hmi_product_t`（`contracts/hmi_product.h`）。只有 `id` 与 `catalog` 是必需的，目录里的各表都可以为空。不接任何总线的 Product 不设 `protocols`、`routes` 与 `periodic`，运行时就不打开 CAN 总线，也不启动 CAN 发送线程。
 
 | 字段 | 用途 |
 |---|---|
-| `catalog`、`initial_settings` | 信号、本机设置、故障；首次开机的语言、亮度、单位，CAN Product 还有总线速率。页面怎样排列信号（监视列表等）属于 Product 的 UI |
+| `catalog`、`initial_settings` | 信号、本机设置；首次开机的语言、亮度、单位，CAN Product 还有总线速率。页面怎样排列信号（监视列表等）属于 Product 的 UI |
 | `protocols`、`routes` | 接收路由到无状态 DBC 解码或有状态适配器（SDO、CANopenNode 包装、私有握手、在 `process` 里轮询的串口） |
 | `command_route` | 由哪个适配器执行 `hmi_command_t`；App 经同步命令端口发送命令 |
 | `periodic`、`periodic_count` | 按快照编码的周期帧（见[运行时](../runtime/runtime-production.zh-CN.md)） |
@@ -50,7 +50,7 @@ UI 主机的合成数据源在 start 之后才推进。Product 自己启动的�
 | 目录 | 内容 | 可以包含的 Framework 目录 |
 |---|---|---|
 | `product/` | 只做装配：`product.c`（`hmi_product_t`）、`firmware.c`、`sources.json`、`tests.cmake`，可选 `product.cmake`、`lv_conf.h`、版本文件 | 全部契约 |
-| `catalog/` | 信号、设置、故障、动作的 id 与目录表 | `contracts/` |
+| `catalog/` | 信号、设置、动作的 id 与目录表 | `contracts/` |
 | `protocol/` | 总线协议：解码表、协议适配器、周期帧编码、协议生成物 | `contracts/`、`protocols/common/` |
 | `app/` | 业务规则与状态：运行时线程里的 `app_tick`/`local_action`、呈现数据 | `contracts/` |
 | `components/` | 可选：无文件级状态、配置作首参的可复用机制 | `contracts/` |
@@ -88,19 +88,17 @@ CAN TX 端口可选的 `stop()` 接受单向静默请求。已有 TX worker 拒�
 ```c
 static hmi_value_t signals[PRIVATE_SIGNAL_SLOTS];
 static float parameters[PRIVATE_PARAMETER_SLOTS];
-static hmi_fault_state_t faults[PRIVATE_FAULT_SLOTS];
-const hmi_core_storage_t storage = {signals, PRIVATE_SIGNAL_SLOTS, parameters, PRIVATE_PARAMETER_SLOTS,
-                                      faults, PRIVATE_FAULT_SLOTS};
+const hmi_core_storage_t storage = {signals, PRIVATE_SIGNAL_SLOTS, parameters, PRIVATE_PARAMETER_SLOTS};
 hmi_core_init(&core, &private_catalog, &storage);
 ```
 
-任一表格大于绑定的存储时 `hmi_core_init` 失败。固件组装需要三份这样的存储（运行时、发布副本、UI 副本）。标识是经目录解析的 16 位句柄，不是数组下标；私有扩展从 `HMI_ID_PRIVATE_FIRST`（`0x1000`）开始。用 `hmi_snapshot_read`、`hmi_snapshot_parameter` 与 `hmi_snapshot_fault_active` 读取。
+任一表格大于绑定的存储时 `hmi_core_init` 失败。固件组装需要三份这样的存储（运行时、发布副本、UI 副本）。标识是经目录解析的 16 位句柄，不是数组下标；私有扩展从 `HMI_ID_PRIVATE_FIRST`（`0x1000`）开始。用 `hmi_snapshot_read` 与 `hmi_snapshot_parameter` 读取。
 
 `version.tool` 提供 `display` 版本字段，`identity.hardware` 提供构建诊断中的板卡身份。
 
 ### Product 语言资源
 
-模板包含中英文译文和生成检查，主机与固件共用注册函数。目录语言数为 1 时只启用中文，0 表示使用内置中英文。首次启动语言由 Product 显式指定。
+Product 包含中英文译文和生成检查，主机与固件共用注册函数。目录语言数为 1 时只启用中文，0 表示使用内置中英文。首次启动语言由 Product 显式指定。
 
 框架只提供翻译**服务**（`ui/common/i18n/hmi_i18n_runtime.h`），措辞全部属于 Product，框架不带可视控件，也不带自己的文字。界面由 Product 用 LVGL 原生控件搭建。
 
@@ -115,7 +113,7 @@ key  →  language catalog (static arrays, generated)  →  text
 - **唯一来源**：持久化的 `snapshot.language` 决定语言。主循环在 `present()` 之前调用 `hmi_i18n_set_language()`，LVGL 随后向每个对象发送 `LV_EVENT_TRANSLATION_LANGUAGE_CHANGED`。
 - **绑定而不是重建**：`hmi_i18n_bind_text(label, tag, role)` 一次绑定翻译键与随语言变化的字体；`hmi_i18n_bind_font()` 只绑字体。语言没有该角色的字体时，对象恢复设计时的字体。
 - **回退**：`hmi_i18n_tr()` 先取当前语言，再取翻译包首项的源语言，最后返回标签本身。生成完整矩阵，绑定的标签就不会显示键名。`hmi_i18n_find()` 是不回退的查找（找不到返回 `NULL`，不产生 LVGL 警告），用于可选覆盖，例如共享键的协议专用措辞。
-- **模板与复数**：`{0}`–`{9}` 位置占位符由 `hmi_i18n_format()` 按带类型的参数（`hmi_i18n_arg_u/s/str`）展开，不经 printf。复数文字是基标签加 `.one` / `.other`，`hmi_i18n_tr_plural()` 按当前语言的 `hmi_plural_rule_t` 选形式。
+- **模板**：`{0}`–`{9}` 位置占位符由 `hmi_i18n_format()` 按带类型的参数（`hmi_i18n_arg_u/str`）展开，不经 printf。
 - **多于两种语言**：`hmi_language_t` 仍是持久化字节，含义由 Product 的语言表决定；`hmi_catalog_t.language_count` 声明目录接受多少个 id。只在重启时切换语言的 Product（字体按语言创建）在 `snapshot.language` 里报告正在显示的语言，而不是开机后写入的设置。
 - **字体**：优先用 LVGL 自带的回退链（`lv_font_t.fallback`），不要按语言写分支：语言字体缺的字由同角色的默认字体补。LVGL 的阿拉伯字形变换画的是呈现形；`hmi_i18n_font_isolated_forms()` 用基本字母的字形补上字体缺的孤立形。
 - **溢出文字**：给所有译文标签一个统一策略（例如 `LV_LABEL_LONG_SCROLL_CIRCULAR`），不要逐页改版式。

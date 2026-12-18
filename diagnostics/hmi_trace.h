@@ -9,9 +9,8 @@ typedef enum
 {
     HMI_TRACE_RUNTIME = 1,
     HMI_TRACE_CAN = 2,
-    /* 3、4 曾是 CANopen 的 PDO/SDO 模块，编号保留不复用。 */
-    HMI_TRACE_DOMAIN = 5,
-    HMI_TRACE_PRODUCT = 6
+    /* 3、4 曾是 CANopen 的 PDO/SDO 模块，6 曾是 Product，编号保留不复用。 */
+    HMI_TRACE_DOMAIN = 5
 } hmi_trace_module_t;
 typedef enum
 {
@@ -23,8 +22,8 @@ typedef enum
 typedef enum
 {
     CAN_RX_DROP = 1,
-    CAN_TX_BUSY,
-    CAN_ERROR
+    /* 2 曾是 TX_BUSY，编号保留不复用。 */
+    CAN_ERROR = 3
 } hmi_trace_can_event_t;
 typedef enum
 {
@@ -33,12 +32,6 @@ typedef enum
     DOMAIN_SOURCE_SWITCH,
     DOMAIN_ERROR
 } hmi_trace_domain_event_t;
-/** @brief Product 服务结果，不携带客户状态机或业务身份。 */
-typedef enum
-{
-    PRODUCT_READY = 1,
-    PRODUCT_FAILED
-} hmi_trace_product_event_t;
 /** @brief 定长记录；timestamp_ms 为回绕的单调时钟，排序使用插入顺序。 */
 typedef struct
 {
@@ -52,8 +45,6 @@ typedef struct
     hmi_trace_entry_t entries[HMI_TRACE_CAPACITY];
     uint32_t write_index, count, overwritten, sequence;
 } hmi_trace_t;
-/** @brief 初始化静态存储；不分配、不阻塞，不能与任何查询并发。 */
-void hmi_trace_init(hmi_trace_t *trace);
 /** @brief O(1) 追加并覆盖最旧条目；无格式化，调用者保证线程所有权。 */
 void hmi_trace_append(hmi_trace_t *trace, uint32_t now, uint16_t module, uint16_t event, uint32_t arg0,
                         uint32_t arg1);

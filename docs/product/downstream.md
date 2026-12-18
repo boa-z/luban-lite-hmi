@@ -11,7 +11,7 @@ git clone PRODUCT_REPOSITORY products/my-product
 cmake -S . -B build-my-product -G Ninja -DHMI_PRODUCT_ROOT=products/my-product
 ```
 
-Firmware names the Product with `CONFIG_AIC_HMI_PRODUCT_ROOT="products/my-product"` in the board defconfig. Nothing pins the Product commit, so record the Product, Framework and SDK commits for every release build. Start a new Product with `python tools/create_product.py --id my-product --output products/my-product`: the template has a catalog, an LVGL UI and one piece of local business (`app_tick`) and opens no bus; add `--can` for a DBC-generated CAN decoder and routes. A Product never edits Framework sources to be added. Do not add customer symbols to `contracts`, `core`, `runtime`, `protocols/common` or `ui/common`; propose missing generic capabilities to the Framework instead.
+Firmware names the Product with `CONFIG_AIC_HMI_PRODUCT_ROOT="products/my-product"` in the board defconfig. Nothing pins the Product commit, so record the Product, Framework and SDK commits for every release build. A Product never edits Framework sources to be added. Do not add customer symbols to `contracts`, `core`, `runtime`, `protocols/common` or `ui/common`; propose missing generic capabilities to the Framework instead.
 
 ## What a Product provides
 
@@ -30,14 +30,14 @@ rate before opening buses and checks device operations.
 
 Startup callbacks do not access LVGL and must not be called again from the first protocol frame,
 tick or page creation. `hmi_firmware_compose()` only composes storage and `locale_init()` only
-registers language resources. The optional composition `runtime_init` runs once before opening CAN buses and receives the initialized Core. `action_applied` may schedule a non-blocking save after a successful local action. Synthetic host
+registers language resources. The optional composition `runtime_init` runs once before opening CAN buses and receives the initialized Core. Synthetic host
 input advances only after start. Product hardware workers must respect their own state synchronization.
 
 `hmi_product_get()` returns one static `hmi_product_t` (`contracts/hmi_product.h`). Only `id` and `catalog` are required, and the catalog tables may be empty. A Product that talks to no bus leaves `protocols`, `routes` and `periodic` unset. The runtime then opens no CAN bus and starts no CAN transmit thread.
 
 | Field | Purpose |
 |---|---|
-| `catalog`, `initial_settings` | Signals, local settings, faults; first-boot language, brightness, units and, for CAN Products, bit rate. How a page lays out signals (monitor lists and so on) belongs to the Product UI |
+| `catalog`, `initial_settings` | Signals, local settings; first-boot language, brightness, units and, for CAN Products, bit rate. How a page lays out signals (monitor lists and so on) belongs to the Product UI |
 | `protocols`, `routes` | Receive routing to stateless DBC decoders or stateful adapters (SDO, CANopenNode wrapper, private handshakes, a UART poller in `process`) |
 | `command_route` | Which adapter executes a `hmi_command_t`; App sends commands through the synchronous command port |
 | `periodic`, `periodic_count` | Periodic frames encoded from the snapshot (see [runtime](../runtime/runtime-production.md)) |
@@ -54,7 +54,7 @@ Every Product uses the same directories, so reading one Product prepares you for
 | Directory | Contents | Framework directories it may include |
 |---|---|---|
 | `product/` | Assembly only: `product.c` (`hmi_product_t`), `firmware.c`, `sources.json`, `tests.cmake`, optional `product.cmake`, `lv_conf.h`, version files | all contracts |
-| `catalog/` | Ids and tables of signals, settings, faults, actions | `contracts/` |
+| `catalog/` | Ids and tables of signals, settings, actions | `contracts/` |
 | `protocol/` | Bus protocols: decode tables, protocol adapters, periodic-frame encoders, generated protocol data | `contracts/`, `protocols/common/` |
 | `app/` | Business rules and state: `app_tick`/`local_action` in the runtime thread, presentation data | `contracts/` |
 | `components/` | Optional: reusable mechanisms without file-scope state, configuration as first argument | `contracts/` |
@@ -92,19 +92,17 @@ The platform declares no capacity for your catalog. You declare the arrays and b
 ```c
 static hmi_value_t signals[PRIVATE_SIGNAL_SLOTS];
 static float parameters[PRIVATE_PARAMETER_SLOTS];
-static hmi_fault_state_t faults[PRIVATE_FAULT_SLOTS];
-const hmi_core_storage_t storage = {signals, PRIVATE_SIGNAL_SLOTS, parameters, PRIVATE_PARAMETER_SLOTS,
-                                      faults, PRIVATE_FAULT_SLOTS};
+const hmi_core_storage_t storage = {signals, PRIVATE_SIGNAL_SLOTS, parameters, PRIVATE_PARAMETER_SLOTS};
 hmi_core_init(&core, &private_catalog, &storage);
 ```
 
-`hmi_core_init` fails if any table is larger than the storage you bind. Firmware composition needs three such storages (runtime, published copy, UI copy). Identities are 16-bit handles resolved through your catalog, never array positions; private extensions start at `HMI_ID_PRIVATE_FIRST` (`0x1000`). Read values with `hmi_snapshot_read`, `hmi_snapshot_parameter` and `hmi_snapshot_fault_active`.
+`hmi_core_init` fails if any table is larger than the storage you bind. Firmware composition needs three such storages (runtime, published copy, UI copy). Identities are 16-bit handles resolved through your catalog, never array positions; private extensions start at `HMI_ID_PRIVATE_FIRST` (`0x1000`). Read values with `hmi_snapshot_read` and `hmi_snapshot_parameter`.
 
 `version.tool` supplies the display version and `identity.hardware` supplies the board identity in build diagnostics.
 
 ### Product language resources
 
-The template includes Chinese and English translations and a generation check. Host and firmware use the same registration function. A catalog language count of 1 enables Chinese alone. Zero uses the two built-in languages. Set the first-boot language explicitly.
+The Product includes Chinese and English translations and a generation check. Host and firmware use the same registration function. A catalog language count of 1 enables Chinese alone. Zero uses the two built-in languages. Set the first-boot language explicitly.
 
 The Framework provides a translation **service** (`ui/common/i18n/hmi_i18n_runtime.h`); all wording belongs to the Product, and the Framework ships no visual widgets or text of its own. Screens are built from LVGL's native widgets in the Product.
 
@@ -119,7 +117,7 @@ key  →  language catalog (static arrays, generated)  →  text
 - **One source of truth.** The persisted `snapshot.language` selects the language. The main loop calls `hmi_i18n_set_language()` before `present()`; the service then re-translates every label bound with `hmi_i18n_label_set_tag()` / `hmi_i18n_bind_text()`, re-resolves bound faces and sends `HMI_EVENT_LANGUAGE_CHANGED` to objects registered with `hmi_i18n_on_language_change()`. A plain `lv_label_set_text()` after a tag ends the text binding.
 - **Bind, do not rebuild.** `hmi_i18n_bind_text(label, tag, role)` binds the translation tag and the language-dependent face in one call; `hmi_i18n_bind_font()` binds only the face. A language without a face for the role gives back the face the object was designed with.
 - **Fallback.** `hmi_i18n_tr()` answers with the selected language, then the source language at the front of the pack, then the tag itself. Generate complete matrices so a bound label never shows a tag. `hmi_i18n_find()` is the lookup without fallback (`NULL` on a miss, no LVGL warning), for optional overrides such as a protocol-specific wording of a shared key.
-- **Templates and plurals.** `{0}`..`{9}` positional placeholders are expanded by `hmi_i18n_format()` from typed arguments (`hmi_i18n_arg_u/s/str`), never by printf. A plural text is the base tag plus `.one` / `.other`; `hmi_i18n_tr_plural()` picks the form with the selected language's `hmi_plural_rule_t`.
+- **Templates.** `{0}`..`{9}` positional placeholders are expanded by `hmi_i18n_format()` from typed arguments (`hmi_i18n_arg_u/str`), never by printf.
 - **More than two languages.** `hmi_language_t` stays the persisted byte; its meaning comes from the Product's language table, and `hmi_catalog_t.language_count` declares how many ids the catalog accepts. A Product that switches language only at restart (faces created per language) reports the language it is showing in `snapshot.language`, not a setting written since boot.
 - **Faces.** Prefer LVGL's own fallback chain (`lv_font_t.fallback`) over per-language branches: give a language face the default face of the same role as fallback for the glyphs it lacks. LVGL's Arabic shaping draws presentation forms; `hmi_i18n_font_isolated_forms()` answers the isolated forms a face lacks with the base letter's glyph.
 - **Overflowing text.** Prefer one policy for every translated label, e.g. `LV_LABEL_LONG_SCROLL_CIRCULAR`, over per-screen layout changes.

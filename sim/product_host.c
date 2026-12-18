@@ -1,6 +1,5 @@
 #include "ui/common/i18n/hmi_font.h"
 #include "sim/product_host.h"
-#include "sim/domain_fixture.h"
 #include "runtime/hmi_periodic.h"
 #include "platform/host/host_platform.h"
 #include "contracts/hmi_wall_clock.h"
@@ -33,7 +32,7 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
 {
     unsigned frames = 0;
     bool hidden = false;
-    const char *capture = NULL, *fixture = NULL;
+    const char *capture = NULL;
     const char *language_code = NULL;
     for (int i = 1; i < argc; ++i)
     {
@@ -41,7 +40,6 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
         else if (!strcmp(argv[i], "--hidden")) hidden = true;
         else if (!strcmp(argv[i], "--frames") && i+1 < argc) frames = (unsigned)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--capture") && i+1 < argc) capture = argv[++i];
-        else if (!strcmp(argv[i], "--fixture") && i+1 < argc) fixture = argv[++i];
         else if (!strcmp(argv[i], "--set-language") && i+1 < argc)
         {
             language_code = argv[++i];
@@ -55,10 +53,9 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     const hmi_catalog_t *c = p->catalog;
     hmi_core_storage_t s = {
         calloc(c->signal_count, sizeof(hmi_value_t)), c->signal_count,
-        calloc(c->parameter_count ? c->parameter_count : 1, sizeof(float)), c->parameter_count,
-        calloc(c->fault_count ? c->fault_count : 1, sizeof(hmi_fault_state_t)), c->fault_count};
+        calloc(c->parameter_count ? c->parameter_count : 1, sizeof(float)), c->parameter_count};
     hmi_core_t core; hmi_runtime_t runtime;
-    if (!s.signals || !s.parameters || !s.faults ||
+    if (!s.signals || !s.parameters ||
         !hmi_core_init_with_settings(&core,c,&s,p->initial_settings) ||
         !hmi_runtime_init(&runtime,p,hmi_core_apply,&core)) return 3;
     hmi_runtime_connection(&runtime,true);
@@ -66,7 +63,6 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     if (p->app_reset) p->app_reset(runtime.generation);
     /* 主机没有发送硬件：周期帧照常编码以覆盖 Product 的编码器，结果丢弃。 */
     hmi_deadline_t periodic[8] = {0};
-    if (fixture && !hmi_fixture_load(&core,fixture)) return 4;
     lv_init();
     if (!hmi_i18n_init() || !hmi_host_open(hidden)) return 5;
     if (p->start && !p->start()) return 5;
@@ -92,14 +88,13 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
         lv_deinit();
         free(s.signals);
         free(s.parameters);
-        free(s.faults);
         return language_code ? 2 : 6;
     }
     unsigned n;
     for (n=0; (!frames || n<frames) && hmi_host_events(); ++n)
     {
         uint32_t now=n*16;
-        if (!fixture && step) step(&runtime,now);
+        if (step) step(&runtime,now);
         hmi_runtime_step(&runtime,&core,now,true);
         for (size_t i = 0; i < p->periodic_count && i < 8u; ++i)
         {
@@ -121,6 +116,6 @@ int hmi_product_host(int argc, char **argv, void (*step)(hmi_runtime_t *, uint32
     hmi_font_shutdown();
 #endif
     lv_deinit();
-    free(s.signals);free(s.parameters);free(s.faults);
+    free(s.signals);free(s.parameters);
     return pass ? 0 : 8;
 }

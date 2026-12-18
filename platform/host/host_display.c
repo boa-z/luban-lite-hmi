@@ -73,16 +73,6 @@ bool hmi_host_events(void)
     }
     return true;
 }
-void hmi_host_click(int x, int y, bool pressed)
-{
-    SDL_Event e;
-    SDL_zero(e);
-    e.type = pressed ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
-    e.button.button = SDL_BUTTON_LEFT;
-    e.button.x = x;
-    e.button.y = y;
-    SDL_PushEvent(&e);
-}
 bool hmi_host_capture(const char *path)
 {
     lv_refr_now(display);
@@ -107,14 +97,6 @@ void hmi_host_close(void)
     if (window)
         SDL_DestroyWindow(window);
     SDL_Quit();
-}
-uint64_t hmi_host_counter(void)
-{
-    return SDL_GetPerformanceCounter();
-}
-double hmi_host_us(uint64_t a, uint64_t b)
-{
-    return (b - a) * 1000000.0 / SDL_GetPerformanceFrequency();
 }
 void hmi_host_delay(unsigned ms)
 {

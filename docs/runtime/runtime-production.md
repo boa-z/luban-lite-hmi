@@ -60,7 +60,7 @@ Runtime startup begins a session, advances the generation, marks old signals sta
 
 The RT-Thread main thread composes the selected Product, calls its preparation and startup hooks, and starts the runtime. The runtime applies boot settings, opens the buses used by the Product, and publishes its initial snapshot. An SDK LVGL timer attaches the Product UI after that snapshot is available. A UI initialization failure is logged and the runtime continues. The hardware watchdog starts supervising the app after successful runtime startup. Products can opt in to UI supervision after the first successful presentation.
 
-Products own persistence. The optional `runtime_init` hook restores boot state before opening CAN buses. The optional `action_applied` hook lets a Product schedule a save after an accepted local action.
+Products own persistence. The optional `runtime_init` hook restores boot state before opening CAN buses.
 
 ## Diagnostics
 

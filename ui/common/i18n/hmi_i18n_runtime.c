@@ -81,10 +81,6 @@ bool hmi_i18n_register_languages(const hmi_i18n_language_t *table, size_t count)
     apply_locale();
     return true;
 }
-size_t hmi_i18n_language_count(void)
-{
-    return language_total;
-}
 bool hmi_i18n_register_pack(const lv_i18n_language_pack_t *tables)
 {
     if (!tables || !tables[0])
@@ -220,12 +216,6 @@ const char *hmi_i18n_tr(const char *tag)
     if (!tag || !tag[0])
         return "";
     return lv_i18n_get_text(tag);
-}
-const char *hmi_i18n_tr_plural(const char *tag, unsigned count)
-{
-    if (!tag || !tag[0])
-        return "";
-    return lv_i18n_get_text_plural(tag, (int32_t)count);
 }
 const lv_font_t *hmi_font_get(hmi_language_t language, hmi_font_role_t role)
 {
@@ -409,10 +399,7 @@ size_t hmi_i18n_format(char *out, size_t size, const char *templ, const hmi_i18n
             {
                 /* 只有固定格式串交给 libc；翻译模板仍按带类型的位置参数解析。 */
                 char number[12];
-                if (arg->kind == HMI_I18N_ARG_S32)
-                    snprintf(number, sizeof(number), "%" PRId32, arg->value.s32);
-                else
-                    snprintf(number, sizeof(number), "%" PRIu32, arg->value.u32);
+                snprintf(number, sizeof(number), "%" PRIu32, arg->value.u32);
                 used = put_text(out, size, used, number);
             }
             c += 2;

@@ -73,9 +73,6 @@ typedef struct
     uint32_t stale_ms;
     hmi_signal_id_t id;
 } hmi_signal_def_t;
-/** @brief 以完整值查看当前与候选来源，返回 true 才接受候选值。 */
-typedef bool (*hmi_source_policy_fn_t)(void *context, hmi_signal_id_t signal,
-                                         const hmi_value_t *incoming, const hmi_value_t *current);
 /**
  * @brief 本地权威 Settings 定义；不是远端 owner-qualified Parameter 描述符。
  *
@@ -89,13 +86,6 @@ typedef struct
     float min, max, initial;
     uint16_t id;
 } hmi_parameter_def_t;
-/** @brief 故障定义。description 仅用于演示与诊断输出，不参与判定。 */
-typedef struct
-{
-    uint16_t id;
-    const char *key;
-    const char *description;
-} hmi_fault_def_t;
 /** @brief 产品目录。core 只按数量校验并解析身份，不假设任何上限；各表都可以为空。
  *  页面怎样排列信号（监视页、列表）属于 Product 的 UI，不在目录里。 */
 typedef struct
@@ -104,10 +94,6 @@ typedef struct
     size_t signal_count;
     const hmi_parameter_def_t *parameters;
     size_t parameter_count;
-    const hmi_fault_def_t *faults;
-    size_t fault_count;
-    hmi_source_policy_fn_t source_policy;
-    void *source_policy_context;
     /** @brief 产品可选的语言数，ID 从 0 起连续，中文为 0，英语为 1；0 沿用默认的两种语言。 */
     uint8_t language_count;
 } hmi_catalog_t;
@@ -116,17 +102,6 @@ static inline unsigned hmi_catalog_language_count(const hmi_catalog_t *catalog)
 {
     return catalog && catalog->language_count ? catalog->language_count : 2u;
 }
-/**
- * @brief 单个故障的状态记录，每个目录条目一条。
- *
- * 本阶段只保留激活位；后续如需来源或首次/末次时间，在此追加字段即可，
- * 不再退回把整表压缩进一个位图字。
- */
-typedef struct
-{
-    uint16_t id;
-    bool active;
-} hmi_fault_state_t;
 /**
  * @brief 域内存绑定：数量与容量由产品决定，平台不分配堆。
  *
@@ -139,13 +114,11 @@ typedef struct
     size_t signal_capacity;
     float *parameters;
     size_t parameter_capacity;
-    hmi_fault_state_t *faults;
-    size_t fault_capacity;
 } hmi_core_storage_t;
 /**
  * @brief UI 只读快照。
  *
- * signals、parameters、faults 与目录顺序一致，但读取必须走按身份的访问函数，
+ * signals、parameters 与目录顺序一致，但读取必须走按身份的访问函数，
  * 不要把身份当作下标索引。generation 由 runtime 的连接代数推进。
  */
 typedef struct
@@ -153,7 +126,6 @@ typedef struct
     const hmi_catalog_t *catalog;
     hmi_value_t *signals;
     float *parameters;
-    hmi_fault_state_t *faults;
     uint32_t generation;
     uint32_t revision;
     bool connected;
@@ -197,14 +169,6 @@ static inline size_t hmi_catalog_parameter_index(const hmi_catalog_t *catalog, u
             return i;
     return catalog->parameter_count;
 }
-/** @brief 故障身份到数组位置的解析；未声明时返回 fault_count。 */
-static inline size_t hmi_catalog_fault_index(const hmi_catalog_t *catalog, uint16_t id)
-{
-    for (size_t i = 0; i < catalog->fault_count; ++i)
-        if (catalog->faults[i].id == id)
-            return i;
-    return catalog->fault_count;
-}
 /* 读取是全覆盖的：产品未声明的身份只会得到 UNKNOWN，不会索引到别人的槽位。 */
 static inline hmi_value_t hmi_snapshot_read(const hmi_snapshot_t *snapshot, hmi_signal_id_t id)
 {
@@ -222,29 +186,6 @@ static inline bool hmi_snapshot_parameter(const hmi_snapshot_t *snapshot, uint16
     if (index >= snapshot->catalog->parameter_count)
         return false;
     *out = snapshot->parameters[index];
-    return true;
-}
-/** @brief 按身份读故障激活状态；身份未声明视为未激活。 */
-static inline bool hmi_snapshot_fault_active(const hmi_snapshot_t *snapshot, uint16_t id)
-{
-    if (!snapshot || !snapshot->catalog || !snapshot->faults)
-        return false;
-    size_t index = hmi_catalog_fault_index(snapshot->catalog, id);
-    return index < snapshot->catalog->fault_count && snapshot->faults[index].active;
-}
-/** @brief 按身份写故障状态；身份未声明返回 false 且不写内存。只有产品策略应当调用。 */
-static inline bool hmi_snapshot_fault_set(hmi_snapshot_t *snapshot, uint16_t id, bool active)
-{
-    if (!snapshot || !snapshot->catalog || !snapshot->faults)
-        return false;
-    size_t index = hmi_catalog_fault_index(snapshot->catalog, id);
-    if (index >= snapshot->catalog->fault_count)
-        return false;
-    if (snapshot->faults[index].active != active)
-    {
-        snapshot->faults[index].active = active;
-        ++snapshot->revision;
-    }
     return true;
 }
 /**
@@ -284,17 +225,16 @@ static inline bool hmi_snapshot_write(hmi_snapshot_t *snapshot, hmi_signal_id_t 
     *slot = (hmi_value_t){value, now_ms, HMI_VALUE_VALID, HMI_SOURCE_NONE};
     return true;
 }
-/** @brief UI 本地设置意图。HMI_ACTION_PARAMETER 使用本地 id，不派发远端事务。其余类别忽略 id。 */
+/** @brief UI 本地设置意图。HMI_ACTION_PRODUCT 的 id 由产品定义，其余类别忽略 id。 */
 typedef enum
 {
     HMI_ACTION_UNITS,
     HMI_ACTION_BRIGHTNESS,
-    HMI_ACTION_PARAMETER,
     HMI_ACTION_LANGUAGE,
     /* 可选 Product 语义意图；沿用有界动作队列，不解释为本机参数编号。 */
     HMI_ACTION_PRODUCT
 } hmi_action_kind_t;
-/** @brief UI 发起的动作；value 的含义由 kind 决定，参数动作使用参数自身单位。 */
+/** @brief UI 发起的动作；value 的含义由 kind 决定。 */
 typedef struct
 {
     hmi_action_kind_t kind;

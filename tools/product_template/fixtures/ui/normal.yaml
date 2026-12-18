@@ -1,6 +1,0 @@
-app.uptime:
-  value: 42
-  state: valid
-telemetry.speed: # [can]
-  value: 10 # [can]
-  state: valid # [can]

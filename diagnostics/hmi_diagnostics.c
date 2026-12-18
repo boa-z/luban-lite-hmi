@@ -28,7 +28,6 @@ bool hmi_diagnostics_snapshot(const hmi_diagnostics_t *d, uint32_t now, hmi_diag
         out->domain.connected = s->connected;
         out->domain.signals = s->catalog->signal_count;
         out->domain.parameters = s->catalog->parameter_count;
-        out->domain.faults = s->catalog->fault_count;
         out->domain.generation = s->generation;
         out->domain.revision = s->revision;
     }
@@ -72,26 +71,13 @@ void hmi_diagnostics_can(hmi_diagnostics_t *d, hmi_bus_role_t bus, hmi_diag_can_
         c->rx_seen = true;
         c->last_rx_ms = now;
         break;
-    case HMI_CAN_TX:
-        hmi_diag_increment(&c->tx);
-        c->tx_seen = true;
-        c->last_tx_ms = now;
-        break;
     case HMI_CAN_RX_DROP:
         hmi_diag_increment(&c->rx_drop);
         HMI_DIAG_TRACE(d, HMI_TRACE_CAN, CAN_RX_DROP, now, bus, 0);
         break;
-    case HMI_CAN_TX_BUSY:
-        hmi_diag_increment(&c->tx_busy);
-        HMI_DIAG_TRACE(d, HMI_TRACE_CAN, CAN_TX_BUSY, now, bus, 0);
-        break;
     case HMI_CAN_RX_ERROR:
         hmi_diag_increment(&c->rx_error);
         HMI_DIAG_TRACE(d, HMI_TRACE_CAN, CAN_ERROR, now, bus, 0);
-        break;
-    case HMI_CAN_TX_ERROR:
-        hmi_diag_increment(&c->tx_error);
-        HMI_DIAG_TRACE(d, HMI_TRACE_CAN, CAN_ERROR, now, bus, 1);
         break;
     }
 }

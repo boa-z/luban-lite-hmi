@@ -60,7 +60,7 @@ configure 由运行时反复查询同一请求，唯一 TX worker 串行执行�
 
 RT-Thread 主线程组装 Product、调用准备与启动回调，然后启动运行时。运行时应用开机设置，打开 Product 所需总线并发布首份快照。SDK 的 LVGL 定时器在首份快照可用后接入界面。支持无界面的 Product 可在关闭 LVGL 的固件中启动运行时。界面初始化失败时记录日志，运行时继续执行。运行时成功启动后，看门狗开始监督应用。Product 可选择在首次成功呈现后监督界面。
 
-Product 负责自己设置的持久化。可选的 `runtime_init` 在打开总线前恢复启动所需状态。已执行的本机 Action 可用 `action_applied` 触发 Product 自己的保存。
+Product 负责自己设置的持久化。可选的 `runtime_init` 在打开总线前恢复启动所需状态。
 
 ## 诊断
 

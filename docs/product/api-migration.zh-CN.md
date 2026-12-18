@@ -16,7 +16,7 @@
 | 环境变量 `METER_PRODUCT_ROOT`、`METER_DISPLAY_VERSION`、`METER_VERSION_SEQUENCE`、`METER_BOARD_ID`、`METER_PLATFORM_ROOT` | `HMI_…` | 构建与测试环境 |
 | `meter-demo`、`meter-protocol-runner` | `hmi-sim`、`hmi-protocol-runner` | 主机可执行文件 |
 | 生成目录 `output/<project>/meter/`（`meter_build_identity.h`、`meter_update_build.h`、`meter_display_version.h`） | `output/<project>/hmi/`（`hmi_…h`） | 自动当日序号 `V<n>` 在新目录里重新计数 |
-| MSH `meter info\|diag\|…`、`meter_color`、`meter_display`、`meter_testcard`、`meter_settings`、`meter_exec`、`meter_watchdog` | `hmi …`、`hmi_color`、… | `hmi_color`、`hmi_display`、`hmi_testcard` 之后移到 Luban-Lite Display Lab |
+| MSH `meter info\|diag\|…`、`meter_color`、`meter_display`、`meter_testcard`、`meter_settings`、`meter_exec`、`meter_watchdog` | `hmi …` | `hmi_color`、`hmi_display`、`hmi_testcard` 已移除 |
 | 日志标签 `meter.*`、线程名 `meter_app`、`meter_tx0` 等 | `hmi.*`、`hmi_app`、`hmi_tx0` 等 | 串口日志过滤条件需同步 |
 
 ## 刻意保持不变的部分
@@ -39,6 +39,5 @@
 | 目录各表都可以为空；`hmi_firmware_composition_t.locale_init` 可选 | 无需改动 |
 | 新增 `hmi_snapshot_write(snapshot, id, value, now_ms)` | 在 `app_tick`/`local_action` 里用它代替自己写的“发布本地值”函数 |
 | 主机构建也把 `product/sources.json` 的分组视为可选 | 可以省略 `protocol`（以及其他分组） |
-| `create_product.py` 默认生成不接总线的模板，`--can` 加上 DBC 解码 | 现有 Product 无需改动 |
 
 Framework 已移除通用设置记录、worker 及 EEPROM/文件后端。升级时由 Product 自行决定存储和记录兼容策略。

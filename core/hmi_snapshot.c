@@ -36,30 +36,26 @@ hmi_snapshot_result_t hmi_snapshot_copy(hmi_snapshot_t *destination,
     }
     const hmi_catalog_t *catalog = source->catalog;
     if ((storage->signal_capacity < catalog->signal_count) ||
-        (storage->parameter_capacity < catalog->parameter_count) ||
-        (storage->fault_capacity < catalog->fault_count))
+        (storage->parameter_capacity < catalog->parameter_count))
     {
         return HMI_SNAPSHOT_CAPACITY;
     }
-    memory_span_t writes[4];
-    memory_span_t reads[9];
+    memory_span_t writes[3];
+    memory_span_t reads[7];
     if (!span_make(&writes[0], destination, 1u, sizeof(*destination)) ||
         !span_make(&writes[1], storage->signals, catalog->signal_count, sizeof(*storage->signals)) ||
         !span_make(&writes[2], storage->parameters, catalog->parameter_count, sizeof(*storage->parameters)) ||
-        !span_make(&writes[3], storage->faults, catalog->fault_count, sizeof(*storage->faults)) ||
         !span_make(&reads[0], source, 1u, sizeof(*source)) ||
         !span_make(&reads[1], source->signals, catalog->signal_count, sizeof(*source->signals)) ||
         !span_make(&reads[2], source->parameters, catalog->parameter_count, sizeof(*source->parameters)) ||
-        !span_make(&reads[3], source->faults, catalog->fault_count, sizeof(*source->faults)) ||
-        !span_make(&reads[4], storage, 1u, sizeof(*storage)) ||
-        !span_make(&reads[5], catalog, 1u, sizeof(*catalog)) ||
-        !span_make(&reads[6], catalog->signals, catalog->signal_count, sizeof(*catalog->signals)) ||
-        !span_make(&reads[7], catalog->parameters, catalog->parameter_count, sizeof(*catalog->parameters)) ||
-        !span_make(&reads[8], catalog->faults, catalog->fault_count, sizeof(*catalog->faults)))
+        !span_make(&reads[3], storage, 1u, sizeof(*storage)) ||
+        !span_make(&reads[4], catalog, 1u, sizeof(*catalog)) ||
+        !span_make(&reads[5], catalog->signals, catalog->signal_count, sizeof(*catalog->signals)) ||
+        !span_make(&reads[6], catalog->parameters, catalog->parameter_count, sizeof(*catalog->parameters)))
     {
         return HMI_SNAPSHOT_INVALID;
     }
-    for (size_t i = 0u; i < 4u; ++i)
+    for (size_t i = 0u; i < 3u; ++i)
     {
         for (size_t j = 0u; j < sizeof(reads) / sizeof(reads[0]); ++j)
         {
@@ -84,14 +80,9 @@ hmi_snapshot_result_t hmi_snapshot_copy(hmi_snapshot_t *destination,
     {
         memcpy(storage->parameters, source->parameters, writes[2].size);
     }
-    if (catalog->fault_count != 0u)
-    {
-        memcpy(storage->faults, source->faults, writes[3].size);
-    }
     hmi_snapshot_t copy = *source;
     copy.signals = storage->signals;
     copy.parameters = storage->parameters;
-    copy.faults = storage->faults;
     *destination = copy;
     return HMI_SNAPSHOT_COPIED;
 }

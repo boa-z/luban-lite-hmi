@@ -20,13 +20,13 @@ typedef struct
 typedef struct
 {
     bool available, board_available, open, rx_seen, tx_seen;
-    uint32_t bitrate, rx, tx, rx_drop, tx_busy, rx_error, tx_error, last_rx_ms, last_tx_ms;
+    uint32_t bitrate, rx, tx, rx_drop, rx_error, tx_error, last_rx_ms, last_tx_ms;
 } hmi_diag_can_t;
 /** @brief Domain 统计不改变 Domain revision；结构规模来自产品目录。 */
 typedef struct
 {
     bool available, connected;
-    size_t signals, parameters, faults;
+    size_t signals, parameters;
     uint32_t generation, revision;
     uint32_t updates, stale_transition, valid_transition, source_switch, error_updates;
 } hmi_diag_domain_t;
@@ -107,17 +107,14 @@ static inline void hmi_diag_increment(uint32_t *counter)
         if (d)                                                                                               \
             hmi_trace_append(&(d)->trace, now, module, event, a, b);                                         \
     } while (0)
-/** @brief CAN 观测类型；TX_BUSY 为端口暂未接受，不等同于硬件错误。 */
+/** @brief CAN 观测类型：接收成功、接收丢弃与接收错误。 */
 typedef enum
 {
     HMI_CAN_RX,
-    HMI_CAN_TX,
     HMI_CAN_RX_DROP,
-    HMI_CAN_TX_BUSY,
-    HMI_CAN_RX_ERROR,
-    HMI_CAN_TX_ERROR
+    HMI_CAN_RX_ERROR
 } hmi_diag_can_event_t;
-/** @brief 在驱动/队列边界记录总线统计，正常 RX/TX 只累计 Counter。 */
+/** @brief 在驱动/队列边界记录总线统计。 */
 void hmi_diagnostics_can(hmi_diagnostics_t *diag, hmi_bus_role_t bus, hmi_diag_can_event_t event,
                          uint32_t now);
 #endif

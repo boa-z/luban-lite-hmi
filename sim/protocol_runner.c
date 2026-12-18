@@ -20,11 +20,10 @@ int main(int argc, char **argv)
     const hmi_catalog_t *cat = p->catalog;
     hmi_core_storage_t storage = {
         calloc(cat->signal_count, sizeof(hmi_value_t)), cat->signal_count,
-        calloc(cat->parameter_count ? cat->parameter_count : 1, sizeof(float)), cat->parameter_count,
-        calloc(cat->fault_count ? cat->fault_count : 1, sizeof(hmi_fault_state_t)), cat->fault_count};
+        calloc(cat->parameter_count ? cat->parameter_count : 1, sizeof(float)), cat->parameter_count};
     hmi_core_t core;
     hmi_runtime_t runtime;
-    if (!storage.signals || !storage.parameters || !storage.faults ||
+    if (!storage.signals || !storage.parameters ||
         !hmi_core_init_with_settings(&core, cat, &storage, p->initial_settings) ||
         !hmi_runtime_init(&runtime, p, hmi_core_apply, &core)) return 3;
     bool catalog_only = argc == 2 && !strcmp(argv[1], "--catalog");
@@ -86,6 +85,6 @@ int main(int argc, char **argv)
         quoted(cat->signals[i].unit ? cat->signals[i].unit : ""); putchar('}');
     }
     puts("}}");
-    free(storage.signals); free(storage.parameters); free(storage.faults);
+    free(storage.signals); free(storage.parameters);
     return runtime.diagnostics.decode_failed ? 4 : 0;
 }

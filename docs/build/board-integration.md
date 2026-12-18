@@ -20,7 +20,6 @@ A new board needs a defconfig, not Framework code. A Product never names a devic
 | `AIC_HMI_DISPLAY_EXCLUSIVE` | y | Turn the video layer and extra UI rectangles off and force UI alpha 255 before LVGL starts; say n when the Product shows camera or video |
 | `AIC_HMI_BACKLIGHT` | y (needs `AIC_PWM_BACKLIGHT`) | Drive the SDK backlight channel `AIC_PWM_BACKLIGHT_CHANNEL` from the brightness setting; say n when the Product controls the backlight |
 | `AIC_HMI_BACKLIGHT_PERIOD_NS`, `AIC_HMI_BACKLIGHT_FLOOR_PERCENT` | 20000, 10 | Duty = floor + brightness × (100 − floor) / 100 |
-| `AIC_HMI_DISPLAY_GAMMA`, `AIC_HMI_DISPLAY_CCM` | 100, empty | Panel colour correction, see [diagnostics](../runtime/diagnostics.md) |
 
 The CAN bit rate is a persisted setting (125, 250 or 500 kbit/s) shared by all opened buses; it is latched before the buses open and changes take effect after a restart.
 

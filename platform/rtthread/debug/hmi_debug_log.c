@@ -6,14 +6,14 @@
 #include <ulog.h>
 /* 游标和副本由唯一的日志消费者使用。 */
 static hmi_trace_entry_t log_copy[HMI_TRACE_CAPACITY];
-static uint32_t cursor, last_warning[7];
-static bool warned[7];
+static uint32_t cursor, last_warning[6];
+static bool warned[6];
 extern size_t hmi_debug_trace_since(uint32_t *cursor, hmi_trace_entry_t *out, size_t capacity);
 void hmi_debug_log_drain(void)
 {
     size_t count = hmi_debug_trace_since(&cursor, log_copy, HMI_TRACE_CAPACITY);
     static const char *const tags[] = {"hmi.runtime", "hmi.runtime", "hmi.can",    "hmi.runtime",
-                                       "hmi.runtime", "hmi.domain",  "hmi.product"};
+                                       "hmi.runtime", "hmi.domain"};
     for (size_t i = 0; i < count; ++i)
     {
         const hmi_trace_entry_t *e = &log_copy[i];
@@ -27,15 +27,10 @@ void hmi_debug_log_drain(void)
         case HMI_TRACE_CAN:
             warning = e->event == CAN_ERROR || e->event == CAN_RX_DROP;
             break;
-        case HMI_TRACE_PRODUCT:
-            info = e->event == PRODUCT_READY;
-            if (e->event == PRODUCT_FAILED)
-                ulog_e("hmi.product", "service failed code=0x%08lx", (unsigned long)e->arg1);
-            break;
         default:
             break;
         }
-        if (e->module >= 7)
+        if (e->module >= 6)
             continue;
         /* 重复异常每模块每秒最多一条 Log；所有 Counter/Trace 保持原始观测。 */
         if (warning && (!warned[e->module] || (uint32_t)(e->timestamp_ms - last_warning[e->module]) >= 1000u))

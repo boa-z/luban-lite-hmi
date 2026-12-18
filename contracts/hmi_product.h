@@ -20,7 +20,7 @@ typedef struct
     size_t count;
 } hmi_protocol_profile_t;
 /** @brief 业务命令到协议 owner 的路由；返回 false 表示未知命令。路由本身不得发送。 */
-typedef bool (*hmi_command_route_fn_t)(void *context, const hmi_command_t *command,
+typedef bool (*hmi_command_route_fn_t)(const hmi_command_t *command,
                                        hmi_frame_route_owner_t *owner_out);
 typedef struct
 {
@@ -68,7 +68,6 @@ typedef struct
     const hmi_protocol_profile_t *protocols;
     const hmi_route_profile_t *routes;
     hmi_command_route_fn_t command_route;
-    void *command_route_context;
     const hmi_periodic_frame_t *periodic;
     size_t periodic_count;
 

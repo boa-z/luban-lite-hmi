@@ -21,7 +21,6 @@ int main(void)
         {
             assert(!stores[i].signals || stores[i].signals != stores[j].signals);
             assert(!stores[i].parameters || stores[i].parameters != stores[j].parameters);
-            assert(!stores[i].faults || stores[i].faults != stores[j].faults);
         }
     }
     assert(product->catalog->signal_count > 0u);
