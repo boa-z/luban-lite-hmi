@@ -94,7 +94,6 @@ function(hmi_library target key scope)
 endfunction()
 hmi_library(hmi_diagnostics diagnostics platform)
 hmi_library(hmi_core core platform)
-target_link_libraries(hmi_core PUBLIC hmi_diagnostics)
 hmi_library(hmi_runtime runtime platform)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(hmi_runtime PRIVATE -Wconversion -Wsign-conversion -Wshadow -Wundef

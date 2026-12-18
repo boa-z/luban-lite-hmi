@@ -12,7 +12,7 @@ PRODUCTS = sorted(p.parent.parent.relative_to(ROOT).as_posix()
                   for p in (ROOT / 'products').glob('*/product/sources.json'))
 RULES = {
     'contracts': ('contracts/',),
-    'core': ('contracts/', 'core/', 'diagnostics/'),
+    'core': ('contracts/', 'core/'),
     'diagnostics': ('contracts/', 'diagnostics/'),
     'runtime': ('contracts/', 'runtime/', 'protocols/common/', 'diagnostics/', 'core/'),
     'protocols/common': ('contracts/', 'protocols/common/'),
@@ -134,7 +134,7 @@ core_sources=manifest['core']
 assert all(p.startswith('core/') for p in core_sources)
 cmake=(ROOT/'CMakeLists.txt').read_text(encoding='utf-8')
 for deps in re.findall(r'target_link_libraries\(hmi_core[s*[A-Z][A-Z0-9_]+([^)]*)\)',cmake,re.S):
-    if any(d not in ('PUBLIC','PRIVATE','INTERFACE','m','hmi_contracts','hmi_diagnostics') for d in deps.split()): errors.append('Core target imports an implementation dependency')
+    if any(d not in ('PUBLIC','PRIVATE','INTERFACE','m','hmi_contracts') for d in deps.split()): errors.append('Core target imports an implementation dependency')
 if re.search(r'\b(?:GLOB|Glob)\s*\(',cmake): errors.append('CMake uses unselected glob sources')
 for file in (ROOT/'products').glob('*/application/*'):
     if file.suffix in ('.c', '.h') and re.search(r'lvgl|lv_obj_t|rtthread', file.read_text(encoding='utf-8'), re.I):

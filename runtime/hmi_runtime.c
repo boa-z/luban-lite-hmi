@@ -79,10 +79,6 @@ void hmi_runtime_connection(hmi_runtime_t *r, bool connected)
     if (r->connected != connected)
     {
         ++r->generation;
-        hmi_diag_increment(&r->diagnostics.resets);
-        uint32_t now = r->diag ? r->diag->data.uptime_ms : 0;
-        HMI_DIAG_TRACE(r->diag, HMI_TRACE_RUNTIME, connected ? RUNTIME_CONNECT : RUNTIME_DISCONNECT, now,
-                         r->generation, 0);
         r->connected = connected;
         if (!connected)
             reset_adapters(r);
@@ -123,11 +119,7 @@ bool hmi_runtime_receive(hmi_runtime_t *r, const hmi_can_frame_t *f)
             if (handled)
                 ++r->diagnostics.dispatched;
             else
-            {
                 ++r->diagnostics.decode_failed;
-                HMI_DIAG_TRACE(r->diag, HMI_TRACE_RUNTIME, RUNTIME_INVALID_FRAME, f->timestamp_ms, f->id,
-                                 f->bus);
-            }
         }
     }
     diag_sync(r);
@@ -137,7 +129,6 @@ bool hmi_runtime_process(hmi_runtime_t *r, uint32_t now_ms)
 {
     if (!r || !r->connected)
         return false;
-    hmi_diagnostics_time(r->diag, now_ms);
     const hmi_protocol_services_t services = services_of(r);
     bool ok = true;
     for (size_t i = 0; i < r->protocols->count; ++i)

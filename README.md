@@ -47,6 +47,6 @@ Configure with `-DHMI_PRODUCT_ROOT=` (empty) to build and test the framework wit
 
 ## Diagnostics
 
-See [Diagnostics and serial debugging](docs/runtime/diagnostics.md) for native ULog/MSH queries, structured trace, build identity and raw UART evidence.
+See [Diagnostics and serial debugging](docs/runtime/diagnostics.md) for native ULog/MSH queries, runtime and CAN counters, signal lookup, build identity and raw UART evidence.
 
 See the [documentation index](docs/README.md) for current architecture, operating guides and validation records.

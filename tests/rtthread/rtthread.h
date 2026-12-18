@@ -13,6 +13,10 @@ struct rt_thread
 {
     unsigned unused;
 };
+struct rt_mutex
+{
+    unsigned unused;
+};
 struct rt_semaphore
 {
     unsigned value;
@@ -29,8 +33,12 @@ struct rt_messagequeue
 #define RT_ALIGN_SIZE sizeof(void *)
 #define RT_ALIGN(n, a) (((n) + (a) - 1) / (a) * (a))
 #define RT_IPC_FLAG_FIFO 0
+#define RT_IPC_FLAG_PRIO 1
 #define RT_IPC_CMD_RESET 0
 #define RT_WAITING_FOREVER -1
+rt_err_t rt_mutex_init(struct rt_mutex *, const char *, int);
+rt_err_t rt_mutex_take(struct rt_mutex *, int);
+rt_err_t rt_mutex_release(struct rt_mutex *);
 rt_err_t rt_mq_init(struct rt_messagequeue *, const char *, void *, size_t, size_t, int);
 rt_err_t rt_mq_send(struct rt_messagequeue *, const void *, size_t);
 rt_err_t rt_mq_recv(struct rt_messagequeue *, void *, size_t, int);

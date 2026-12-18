@@ -1,7 +1,6 @@
 #ifndef HMI_CORE_H
 #define HMI_CORE_H
 #include "contracts/hmi_domain.h"
-#include "diagnostics/hmi_diagnostics.h"
 /**
  * @brief 域内核：只读快照加上它所绑定的产品存储。
  *
@@ -11,7 +10,6 @@
 typedef struct hmi_core
 {
     hmi_snapshot_t snapshot;
-    hmi_diagnostics_t *diag;
     hmi_core_storage_t storage;
 } hmi_core_t;
 /**
@@ -36,6 +34,4 @@ void hmi_core_tick(hmi_core_t *core, uint32_t now_ms);
 void hmi_core_connection(hmi_core_t *core, bool connected, uint32_t generation);
 /** @brief 应用 UI 设置动作；越界或未知类别返回 false 且不改变状态。只在运行时线程调用。 */
 bool hmi_core_action(hmi_core_t *core, const hmi_action_t *action);
-/** @brief 绑定诊断及公共 Domain 视图；目录/存储/诊断实例须覆盖绑定期，owner 线程调用。 */
-void hmi_core_bind_diagnostics(hmi_core_t *core, hmi_diagnostics_t *diag);
 #endif

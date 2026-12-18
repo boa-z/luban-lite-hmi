@@ -47,6 +47,6 @@ Platform 公共代码位于 `contracts/`、`core/`、`runtime/`、`protocols/com
 
 ## 诊断
 
-参阅[诊断与串口调试](docs/runtime/diagnostics.zh-CN.md)：原生 ULog/MSH 查询、结构化 Trace、构建身份和 raw UART 证据流程。
+参阅[诊断与串口调试](docs/runtime/diagnostics.zh-CN.md)：原生 ULog/MSH 查询、运行时与 CAN 计数、信号查询、构建身份和 raw UART 证据流程。
 
 当前架构、操作指南和验证记录入口见[文档索引](docs/README.zh-CN.md)。

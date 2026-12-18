@@ -31,10 +31,10 @@ The runtime ends its receive slice after 64 frames or when it observes 2 ms of e
 | From → to | Mechanism | Depth |
 |---|---|---|
 | UI / MSH → runtime | `hmi_execution_action()`; returns false only when the queue is full or settings are not accepted | 8 actions |
-| runtime → UI | `hmi_execution_present()`; the UI copies under the publication lock only when the revision changed | one published copy |
+| runtime → UI | `hmi_execution_present()`; the UI copies under the state lock only when the revision changed | one published copy |
 | runtime → TX | Ordinary and priority queues | 16 + 16 per bus |
 
-The publication lock (`hmi_debug_lock`) also guards the public diagnostics, so `hmi domain` and `hmi signal` read the same copy as the UI.
+The state lock (`hmi_execution_state_lock`) also guards the public diagnostics, so `hmi diag`, `hmi can` and `hmi signal` read the same published copy as the UI.
 
 ## Checked transmission and device configuration
 

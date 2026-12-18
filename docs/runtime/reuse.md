@@ -34,7 +34,7 @@ The rename to Luban-Lite HMI Framework re-checked each mechanism against the SDK
 | UI start-up and present loop | `lv_user_gui_init()` in the SDK LVGL thread, `lv_timer` | Kept as is: the SDK thread runs the UI, the Framework only links into it (`--wrap`) and adds an `lv_timer`. |
 | Per-bus CAN transmit workers, periodic frames | RT-Thread CAN device | Kept for CAN Products; a Product without routes or periodic frames now starts none of them. The driver write blocks on the mailbox, so a stalled bus must not stall Core or the UI. |
 | Backlight, display colour, RTC, watchdog, SHA-256 | PWM, DE ioctl, RTC device, WDT device, mbedTLS | Already thin adapters over the SDK drivers (see below). |
-| Structured trace and diagnostics shell | ulog, MSH | Kept: ulog prints, the trace keeps a bounded binary history the shell can dump after the fact; commands are native MSH. |
+| Diagnostics shell and counters | ULog, MSH | Kept: native ULog logs human-readable events; MSH exposes build identity, runtime and CAN counters and signal lookup. Historical structured trace, trace/log copies and input monitoring were removed. |
 
 Removed in this review: the Demo-only catalog parts (`hmi_monitor_def_t`, `HMI_SOURCE_DEMO`) and two functions without callers (`hmi_core_snapshot`, `hmi_board_update_started`). Not added: signal validity or timeout states, a generic HAL, plugins or a runtime Product registry.
 

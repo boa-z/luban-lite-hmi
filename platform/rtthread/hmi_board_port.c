@@ -44,35 +44,6 @@ static bool display_takeover(void)
     return ok;
 }
 #endif
-static uint32_t flush_count;
-/* 只有 LVGL 线程写这份统计，其他线程读取已发布的副本。 */
-static hmi_diag_touch_t touch;
-static lv_indev_read_cb_t pointer_read;
-static void count_read(lv_indev_t *indev, lv_indev_data_t *data)
-{
-    static lv_indev_state_t last_state = LV_INDEV_STATE_RELEASED;
-    pointer_read(indev, data);
-    ++touch.reads;
-    /* 在 LVGL 查找控件前统计状态变化，长按和拖动只计一次按下。 */
-    if (last_state != data->state)
-    {
-        last_state = data->state;
-        if (last_state == LV_INDEV_STATE_PRESSED)
-            ++touch.presses;
-        else
-            ++touch.releases;
-    }
-}
-static void flush_event(lv_event_t *event)
-{
-    (void)event;
-    ++flush_count;
-}
-static void click_event(lv_event_t *event)
-{
-    (void)event;
-    ++touch.clicks;
-}
 static lv_indev_t *pointer_indev(void)
 {
     for (lv_indev_t *indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev))
@@ -93,41 +64,7 @@ bool hmi_board_display_init(void)
     if (!display_takeover())
         return false;
 #endif
-    lv_display_add_event_cb(display, flush_event, LV_EVENT_FLUSH_FINISH, NULL);
-    lv_indev_t *pointer = pointer_indev();
-    if (pointer)
-    {
-        /* 每次调用仍由 SDK 读取一次，保留原始坐标、按压状态和连续读取标志。 */
-        lv_indev_read_cb_t read = lv_indev_get_read_cb(pointer);
-        if (read && read != count_read)
-        {
-            pointer_read = read;
-            lv_indev_set_read_cb(pointer, count_read);
-            lv_indev_add_event_cb(pointer, click_event, LV_EVENT_CLICKED, NULL);
-        }
-    }
-    else
+    if (!pointer_indev())
         LOG_W("no pointer input device; UI runs without touch");
     return true;
-}
-void hmi_board_diagnostics(hmi_diagnostics_t *diag)
-{
-    if (!diag)
-        return;
-    diag->data.ui.flush_available = true;
-    diag->data.ui.flush_count = flush_count;
-    lv_indev_t *pointer = pointer_indev();
-    lv_display_t *display = lv_display_get_default();
-    if (pointer && display)
-    {
-        lv_point_t point;
-        lv_indev_get_point(pointer, &point);
-        touch.available = true;
-        touch.range_x = lv_display_get_horizontal_resolution(display);
-        touch.range_y = lv_display_get_vertical_resolution(display);
-        touch.x = point.x;
-        touch.y = point.y;
-        touch.state = lv_indev_get_state(pointer);
-        diag->data.touch = touch;
-    }
 }

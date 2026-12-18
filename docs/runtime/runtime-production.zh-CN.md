@@ -31,10 +31,10 @@
 | 从 → 到 | 机制 | 深度 |
 |---|---|---|
 | UI / MSH → 运行时 | `hmi_execution_action()`；只有队列满或当前不接收设置时返回 false | 8 个动作 |
-| 运行时 → UI | `hmi_execution_present()`；revision 变化时 UI 才在发布锁内复制 | 一份发布副本 |
+| 运行时 → UI | `hmi_execution_present()`；revision 变化时 UI 才在状态锁内复制 | 一份发布副本 |
 | 运行时 → 发送 | 普通队列与优先队列 | 每条总线 16 + 16 |
 
-发布锁（`hmi_debug_lock`）同时保护公共诊断，所以 `hmi domain` 与 `hmi signal` 读到的和 UI 是同一份副本。
+状态锁（`hmi_execution_state_lock`）同时保护公共诊断，所以 `hmi diag`、`hmi can` 与 `hmi signal` 读到的和 UI 是同一份副本。
 
 ## 受约束的发送与设备配置
 

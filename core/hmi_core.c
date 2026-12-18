@@ -3,20 +3,6 @@
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
-void hmi_core_bind_diagnostics(hmi_core_t *core, hmi_diagnostics_t *d)
-{
-    if (core)
-    {
-        core->diag = d;
-        if (d)
-            d->domain = &core->snapshot;
-    }
-}
-static void diag_stale(hmi_core_t *core, hmi_signal_id_t id, uint32_t now)
-{
-    HMI_DIAG_INC(core->diag, domain, stale_transition);
-    HMI_DIAG_TRACE(core->diag, HMI_TRACE_DOMAIN, DOMAIN_STALE, now, id, 0);
-}
 /* 身份 0 表示“无此条目”，因此半成品目录无法占用槽位；两张表若共用同一身份，
  * 后写入的一方会静默覆盖前者的数据，必须在绑定前拒绝。 */
 static bool ids_valid(const void *table, size_t count, size_t stride, size_t offset)
@@ -106,26 +92,6 @@ bool hmi_core_apply(void *context, const hmi_update_t *update)
         value.state = HMI_VALUE_ERROR;
     }
     const hmi_value_t current = core->snapshot.signals[index];
-    HMI_DIAG_INC(core->diag, domain, updates);
-    if (value.state == HMI_VALUE_ERROR)
-        HMI_DIAG_INC(core->diag, domain, error_updates);
-    if (value.state == HMI_VALUE_VALID && current.state != HMI_VALUE_VALID)
-    {
-        HMI_DIAG_INC(core->diag, domain, valid_transition);
-        HMI_DIAG_TRACE(core->diag, HMI_TRACE_DOMAIN, DOMAIN_RECOVER, value.timestamp_ms, update->signal,
-                         value.source);
-    }
-    if (value.state == HMI_VALUE_ERROR && current.state != HMI_VALUE_ERROR)
-        HMI_DIAG_TRACE(core->diag, HMI_TRACE_DOMAIN, DOMAIN_ERROR, value.timestamp_ms, update->signal,
-                         value.source);
-    if (current.source != HMI_SOURCE_NONE && value.source != current.source)
-    {
-        HMI_DIAG_INC(core->diag, domain, source_switch);
-        HMI_DIAG_TRACE(core->diag, HMI_TRACE_DOMAIN, DOMAIN_SOURCE_SWITCH, value.timestamp_ms,
-                         update->signal, ((uint32_t)current.source << 16) | value.source);
-    }
-    if (value.state == HMI_VALUE_STALE && current.state != HMI_VALUE_STALE)
-        diag_stale(core, update->signal, value.timestamp_ms);
     if (value_equal(&value, &current))
         return true;
     core->snapshot.signals[index] = value;
@@ -144,7 +110,6 @@ void hmi_core_tick(hmi_core_t *core, uint32_t now_ms)
         if (v->state == HMI_VALUE_VALID && limit && hmi_time_reached(now_ms, v->timestamp_ms + limit))
         {
             v->state = HMI_VALUE_STALE;
-            diag_stale(core, catalog->signals[i].id, now_ms);
             ++core->snapshot.revision;
         }
     }
@@ -165,7 +130,6 @@ void hmi_core_connection(hmi_core_t *core, bool connected, uint32_t generation)
         if (core->snapshot.signals[i].state == HMI_VALUE_VALID)
         {
             core->snapshot.signals[i].state = HMI_VALUE_STALE;
-            diag_stale(core, catalog->signals[i].id, core->diag ? core->diag->data.uptime_ms : 0);
             changed = true;
         }
     if (changed)

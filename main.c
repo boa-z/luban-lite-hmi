@@ -31,8 +31,6 @@ static struct
     uint32_t ui_start;
 } app;
 
-static hmi_diagnostics_t ui_diagnostics;
-static bool log_in_background;
 static void present_tick(lv_timer_t *timer)
 {
     const uint32_t now = hmi_board_now_ms();
@@ -40,11 +38,7 @@ static void present_tick(lv_timer_t *timer)
         return;
     (void)hmi_i18n_set_language(app.snapshot.language);
     app.product->ui->present(app.ui, &app.snapshot, now - app.ui_start);
-    hmi_diag_increment(&ui_diagnostics.data.ui.present_count);
-    hmi_board_diagnostics(&ui_diagnostics);
-    hmi_execution_ui_diagnostics(&ui_diagnostics);
-    if (!log_in_background)
-        hmi_debug_log_drain();
+    hmi_execution_ui_heartbeat();
     (void)timer;
 }
 
@@ -60,7 +54,6 @@ static void attach_ui(lv_timer_t *timer)
         return;
     }
     static const hmi_ui_actions_t actions = {.send = hmi_execution_action};
-    hmi_diagnostics_init(&ui_diagnostics);
     hmi_debug_lvgl_log_init();
     if (!hmi_i18n_init() || (app.composition.locale_init && !app.composition.locale_init()) ||
         !hmi_board_display_init() || !(app.ui = product->ui->create(lv_screen_active(), &actions)))
@@ -69,12 +62,7 @@ static void attach_ui(lv_timer_t *timer)
         lv_timer_delete(timer);
         return;
     }
-#ifdef HMI_INPUT_MONITOR
-    /* 首帧前确定唯一的日志消费者，串口输出慢时避免拖住页面刷新。 */
-    log_in_background = hmi_input_monitor_start(&diagnostics);
-#endif
     app.ui_start = hmi_board_now_ms();
-    ui_diagnostics.data.ui.available = true;
     lv_timer_set_cb(timer, present_tick);
     LOG_I("product=%s; UI running in the LVGL thread", product->id);
 }
@@ -98,7 +86,7 @@ int main(void)
                                   .build_time = __TIME__};
     if (HMI_FIRMWARE_DISPLAY_VERSION[0])
         identity.display_version = HMI_FIRMWARE_DISPLAY_VERSION;
-    if (!hmi_debug_init(&diagnostics, &identity) ||
+    if (!hmi_execution_state_init() || !hmi_debug_init(&diagnostics, &identity) ||
         !hmi_core_init_with_settings(&core, product->catalog, &app.composition.domain,
                                      product->initial_settings) ||
         (product->start && !product->start()))

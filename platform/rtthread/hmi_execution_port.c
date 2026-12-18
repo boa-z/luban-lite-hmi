@@ -4,7 +4,6 @@
 #include "platform/rtthread/hmi_execution_port.h"
 #include "contracts/hmi_time.h"
 #include "core/hmi_snapshot.h"
-#include "platform/rtthread/debug/hmi_debug_console.h"
 #include "platform/rtthread/hmi_board_port.h"
 #include "platform/rtthread/hmi_board_settings.h"
 #include "runtime/hmi_periodic.h"
@@ -62,10 +61,11 @@ typedef struct
     volatile uint32_t attempts, completions, call_max_ms;
 } tx_worker_t;
 
+static struct rt_mutex state_mutex;
+static bool state_ready;
 static hmi_execution_config_t config;
 static hmi_runtime_t runtime;
 static hmi_diagnostics_t app_diag;
-static uint32_t trace_cursor;
 static tx_worker_t tx[HMI_BUS_COUNT];
 static hmi_deadline_t periodic_deadline[HMI_BOARD_PERIODIC_SLOTS];
 static volatile bool periodic_in_flight[HMI_BOARD_PERIODIC_SLOTS];
@@ -74,7 +74,7 @@ static struct rt_messagequeue actions;
 static rt_ubase_t action_pool[POOL_WORDS(hmi_action_t, ACTION_DEPTH)];
 static struct rt_thread app_thread;
 static rt_ubase_t app_stack[12288u / sizeof(rt_ubase_t)];
-/* 发布区：hmi_debug_lock 同时保护公共诊断与给 UI 的快照，查询端读同一份数据。 */
+/* 发布区：状态锁同时保护公共诊断与给 UI 的快照，查询端读同一份数据。 */
 static hmi_snapshot_t published;
 static bool view_ready;
 /* 运行时线程写、其他线程只读的字宽状态。 */
@@ -86,6 +86,23 @@ static uint32_t actions_rejected, tx_full;
 /* 提交端可能来自 UI 或 MSH。仅统计运行期间队列拒收的动作，不保存输入值。 */
 static uint32_t actions_dropped;
 
+bool hmi_execution_state_init(void)
+{
+    if (state_ready)
+        return true;
+    if (rt_mutex_init(&state_mutex, "hmi.state", RT_IPC_FLAG_PRIO) != RT_EOK)
+        return false;
+    state_ready = true;
+    return true;
+}
+void hmi_execution_state_lock(void)
+{
+    rt_mutex_take(&state_mutex, RT_WAITING_FOREVER);
+}
+void hmi_execution_state_unlock(void)
+{
+    rt_mutex_release(&state_mutex);
+}
 static bool tx_allowed(hmi_bus_role_t bus)
 {
     return !config.product || !config.product->can_tx_allowed || config.product->can_tx_allowed(bus);
@@ -330,27 +347,6 @@ static void periodic_poll(uint32_t now)
         }
     }
 }
-static void copy_traces(void)
-{
-    const hmi_trace_t *source = &app_diag.trace;
-    uint32_t count = source->sequence - trace_cursor;
-    if (count > source->count)
-        count = source->count;
-    /* 每次最多复制 16 条，其余留给下一轮。 */
-    if (count > 16u)
-        count = 16u;
-    uint32_t pending = source->sequence - trace_cursor;
-    if (pending > source->count)
-        pending = source->count;
-    uint32_t index = (source->write_index + HMI_TRACE_CAPACITY - pending) % HMI_TRACE_CAPACITY;
-    trace_cursor = source->sequence - pending + count;
-    for (uint32_t i = 0u; i < count; ++i)
-    {
-        const hmi_trace_entry_t *e = &source->entries[(index + i) % HMI_TRACE_CAPACITY];
-        hmi_trace_append(&config.public_diagnostics->trace, e->timestamp_ms, e->module, e->event, e->arg0,
-                         e->arg1);
-    }
-}
 static void publish(uint32_t now)
 {
     hmi_core_t *core = config.core;
@@ -369,16 +365,14 @@ static void publish(uint32_t now)
     }
     bool copy = !view_ready || published.revision != core->snapshot.revision ||
                 published.generation != core->snapshot.generation;
-    hmi_debug_lock();
+    hmi_execution_state_lock();
     if (copy)
         view_ready =
             hmi_snapshot_copy(&published, &config.published_storage, &core->snapshot) == HMI_SNAPSHOT_COPIED;
     hmi_diagnostics_t *d = config.public_diagnostics;
     d->data.runtime = app_diag.data.runtime;
     memcpy(d->data.can, app_diag.data.can, sizeof(d->data.can));
-    d->data.domain = app_diag.data.domain;
-    copy_traces();
-    hmi_debug_unlock();
+    hmi_execution_state_unlock();
 }
 static bool open_buses(void)
 {
@@ -441,9 +435,7 @@ static bool app_step(void)
     hmi_core_t *core = config.core;
     const uint32_t start = hmi_board_now_ms();
     uint32_t now;
-    hmi_diagnostics_time(&app_diag, start);
     const bool exhausted = drain_rx(start, &now);
-    hmi_diagnostics_time(&app_diag, now);
     apply_actions(now);
     hmi_runtime_step(&runtime, core, now, true);
     periodic_poll(now);
@@ -490,14 +482,13 @@ bool hmi_execution_start(const hmi_execution_config_t *c)
 {
     if (initialized || !c || !c->core || !c->product || !c->public_diagnostics ||
         c->product->periodic_count > HMI_BOARD_PERIODIC_SLOTS ||
-        (c->product->periodic_count && !c->product->periodic))
+        (c->product->periodic_count && !c->product->periodic) || !hmi_execution_state_init())
         return false;
     for (size_t i = 0u; i < c->product->periodic_count; ++i)
         if (!hmi_periodic_valid(&c->product->periodic[i]))
             return false;
     config = *c;
     hmi_diagnostics_init(&app_diag);
-    hmi_core_bind_diagnostics(c->core, &app_diag);
     if (!hmi_runtime_init(&runtime, c->product, hmi_core_apply, c->core))
         return false;
     hmi_runtime_bind_tx(&runtime, &runtime_tx);
@@ -545,22 +536,18 @@ bool hmi_execution_present(hmi_snapshot_t *snapshot, const hmi_core_storage_t *s
 {
     if (!started || !snapshot || !storage)
         return false;
-    hmi_debug_lock();
+    hmi_execution_state_lock();
     bool ok = view_ready;
     if (ok && (!snapshot->catalog || snapshot->revision != published.revision ||
                snapshot->generation != published.generation))
         ok = hmi_snapshot_copy(snapshot, storage, &published) == HMI_SNAPSHOT_COPIED;
-    hmi_debug_unlock();
+    hmi_execution_state_unlock();
     return ok;
 }
-void hmi_execution_ui_diagnostics(const hmi_diagnostics_t *d)
+void hmi_execution_ui_heartbeat(void)
 {
-    if (!initialized || !d)
+    if (!initialized)
         return;
-    hmi_debug_lock();
-    config.public_diagnostics->data.ui = d->data.ui;
-    config.public_diagnostics->data.touch = d->data.touch;
-    hmi_debug_unlock();
     /* UI 线程每轮发布一次；这个计数是看门狗的 UI 心跳，不借用刷屏计数。 */
     ++ui_ticks;
     ui_presented = true;

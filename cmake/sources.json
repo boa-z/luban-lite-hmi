@@ -18,7 +18,6 @@
     "ui/common/i18n/hmi_i18n_runtime.c"
   ],
   "diagnostics": [
-    "diagnostics/hmi_diagnostics.c",
-    "diagnostics/hmi_trace.c"
+    "diagnostics/hmi_diagnostics.c"
   ]
 }

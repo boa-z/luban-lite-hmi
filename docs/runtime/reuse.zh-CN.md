@@ -34,7 +34,7 @@
 | UI 启动与呈现循环 | SDK LVGL 线程里的 `lv_user_gui_init()`、`lv_timer` | 原样保留：UI 由 SDK 线程运行，框架只经 `--wrap` 接入并加一个 `lv_timer`。 |
 | 每总线 CAN 发送 worker、周期帧 | RT-Thread CAN 设备 | CAN Product 保留；没有路由也没有周期帧的 Product 现在一个都不启动。驱动写会在邮箱上阻塞，总线卡住时不能拖住 Core 与 UI。 |
 | 背光、显示色彩、RTC、看门狗、SHA-256 | PWM、DE ioctl、RTC 设备、WDT 设备、mbedTLS | 本来就是 SDK 驱动之上的薄适配（见下文）。 |
-| 结构化 Trace 与诊断命令 | ulog、MSH | 保留：ulog 负责打印，Trace 保存有界的二进制历史供事后在命令行导出；命令本身是原生 MSH。 |
+| 诊断命令与计数 | ULog、MSH | 保留：原生 ULog 记录可读事件；MSH 提供构建身份、运行时与 CAN 计数以及信号查询。结构化的 Trace 历史、Trace/日志副本与输入监控已移除。 |
 
 本次删除：只属于 Demo 的目录内容（`hmi_monitor_def_t`、`HMI_SOURCE_DEMO`）以及两个没有调用者的函数（`hmi_core_snapshot`、`hmi_board_update_started`）。没有新增：信号有效期或超时状态、通用 HAL、插件、运行期 Product 注册表。
 

@@ -2,51 +2,38 @@
 
 ## 职责与所有权
 
-Log 用于立即阅读的重要事件，Diagnostics 用于当前状态与计数，Trace 用于近期结构化历史。UART 继续使用 RT-Thread Console；FinSH/MSH 负责命令分词；ULog 负责过滤、格式化与异步输出。不引入自研 Logger、Shell、UART 协议或打印队列。
+Log 用于立即阅读的重要事件，Diagnostics 用于当前状态与计数。UART 继续使用 RT-Thread Console；FinSH/MSH 负责命令分词；ULog 负责过滤、格式化与异步输出。不引入自研 Logger、Shell、UART 协议或打印队列。
 
-平台无关 diagnostics 库只依赖公共 contracts。应用静态持有 diagnostics 并绑定 Core 和 Runtime。调用者必须串行化全部修改与快照复制，未绑定时观测为空操作。Host 可在没有 RT-Thread、LVGL、SDK 的环境中复用接口。
+平台无关 diagnostics 库只依赖公共 contracts。应用静态持有 diagnostics 并绑定 Runtime；Core 不依赖 diagnostics。调用者必须串行化全部修改与快照复制，未绑定时观测为空操作。Host 可在没有 RT-Thread、LVGL、SDK 的环境中复用接口。
 
-生产端口用 RT-Thread 优先级互斥锁短时复制 owner 快照，MSH 复制后在发布锁外格式化并输出 UART，独立命令锁保护查询缓冲。查询不采样设备、不发送 CAN；LVGL owner 在 timer handler 后复制 Touch 缓存。
-
-运行时线程独占 Core 与协议适配器；LVGL UI 与 CAN TX 各在自己的线程。可移植 diagnostics 对象仍要求调用者串行访问；板端查询使用已发布副本，不并发读取活动 Core 状态。线程细节见 runtime-production.zh-CN.md。
+生产端口用 RT-Thread 优先级互斥锁短时复制 owner 计数，该状态锁为 `hmi_execution_state_lock`。MSH 在状态锁内复制快照与信号，随后在发布锁外格式化并输出 UART，独立命令锁保护查询缓冲。查询不采样设备、不发送 CAN。运行时线程独占 Core 与协议适配器；LVGL UI、CAN TX 与看门狗各在自己的线程。UI 只在成功呈现后递增看门狗心跳。板端查询使用已发布副本，不并发读取活动 Core 状态。线程细节见 runtime-production.zh-CN.md。
 
 ## 计数与快照语义
 
-Runtime 与板级 driver 计数描述不同边界。Runtime 记录 accepted/dispatched 和 reset；板级 CAN 诊断记录物理 bus RX、driver TX 成功/失败和原生 drop。队列准入与 driver completion 独立，均不证明远端应用接受。按明确观察窗口比较增量。
+Runtime 与板级 driver 计数描述不同边界。Runtime 记录 accepted、dispatched、malformed、unrouted 与 decode_failed 帧；Runtime 连接变化推进 generation。板级 CAN 诊断记录物理 bus RX、driver TX 成功/失败和原生 drop。队列准入与 driver completion 独立，均不证明远端应用接受。按明确观察窗口比较增量。
 
-Domain 统计接受的 update，含数值未变化的 update；revision 只随真实 Domain 变化。来源与有效性转移独立计数，读取诊断或累计计数不改变 revision。参数与设置元数据来自公共 Domain snapshot，不读取 Core 私有字段。signal 用 canonical key 查找并复制值，key/unit 借用不可变 Product catalog 的生命周期。age 用无符号毫秒差，适用范围为一个 uint32 时钟周期；UNKNOWN 明确显示，其数值 age 不能当作已收到数据的证明。
+CAN 诊断在启动时从板端采样，之后发布阶段最多每 100 ms 采样一次。`board_available` 区分已配置总线与仅通过 Runtime 计数得知的状态；`rx_seen` 与 `tx_seen` 控制最近活动时间的显示。age 用无符号毫秒差，适用范围为一个 uint32 时钟周期。不可用字段明确报告为 unavailable，而不是零值。
 
+signal 查询在状态锁内读取已发布的 Domain 快照并复制值。key 使用 canonical 名称，key/unit 借用不可变 Product catalog 的生命周期。age 用无符号毫秒差，适用范围为一个 uint32 时钟周期；UNKNOWN 明确显示，其数值 age 不能当作已收到数据的证明。读取诊断或计数不改变 Domain revision，也不修改车辆设置。
 
-UI present_count 在展示入口统计，flush_count 统计默认显示的 LVGL flush-finish 事件；Touch 提供指针位置、状态和 LVGL 可见的按下次数，SDK 的输入驱动没有中断和读取计数，这些字段保持 0。新增计数在 UINT32_MAX 饱和，原 Runtime 计数保持既有算术规则。
+## 日志策略
 
-## Trace 与日志策略
+各组件通过原生 ULog tag 记录重要事件：`hmi.boot`、`hmi.board`、`hmi.can`、`hmi.wdog`，LVGL 日志回调使用 `hmi.ui`。`hmi_debug_lvgl_log_init()` 在 LVGL 初始化后、创建对象前注册该回调。Debug 遵循原生 ULog 设置，现有 SDK 使用异步 Console 输出。诊断查询可与 Log 在串口上交错，raw capture 保留真实字节。
 
-静态 ring 含 256 条、每条 16 字节，共 4096 字节加 16 字节元数据。append 为 O(1)，无堆、无字符串格式化；snapshot 按插入顺序复制，跨 uint32 timestamp 回绕仍保持顺序；短缓冲选择最新记录。overwritten 饱和计数，clear 清除可见历史和覆盖数，保留消费者 sequence。查询不发送 CAN、不改车辆设置；唯一修改命令 trace clear 明确打印实际目标、数量与结果。
-
-公共头文件定义 Runtime/CAN/Domain event ID；模块编号 3、4、6（原 PDO/SDO 与 Product）保留不复用。Domain 的 arg0 是 signal 身份。CAN 的 arg0 是 bus；其余细节以数字保留在 dump 输出中。
-
-正常 CAN RX/TX、Touch sample、UI frame 只累计 Counter，状态转移与异常进入 Trace。RT-Thread 后端将选定事件映射到原生 ULog tag：hmi.runtime、hmi.can、hmi.domain；初始化使用 hmi.boot/hmi.board，LVGL 使用 hmi.ui。无效帧与 CAN 错误为 WARN；连接变化为 INFO。重复告警每模块每秒最多一条，Counter 与 Trace 仍完整记录。Debug 遵循原生 ULog 设置，现有 SDK 使用 INFO 与异步 Console 输出。
-
-后端每个 owner 循环消费增量 Trace。覆盖或显式 clear 可能丢掉尚未消费的日志事件；Trace/Log 是有界调试证据，不是可靠事件总线。消费前 clear 可能抑制对应历史 Log。MSH 输出可与异步 Log 交错，raw capture 保留真实字节。MSH trace 副本和日志消费者副本各占额外静态 4096 字节，总 trace 相关 BSS 约 12 KiB，不仅是历史 ring 的 4 KiB。
+不提供结构化 Trace 历史、Trace 消费或按 owner 复制的日志缓冲。不采集 UI 或 Touch 计数，也不挂钩 LVGL flush 事件和输入回调。
 
 ## MSH 查询
 
 ```text
 hmi info
 hmi diag
-hmi runtime
 hmi_exec
 hmi can
 hmi can 1
-hmi domain
 hmi signal vehicle.speed
-hmi touch
-hmi trace
-hmi trace dump
-hmi trace clear
 ```
 
-未知或多余参数只显示 usage，不修改状态。CAN capture 预留为后续有界静态过滤缓冲（bus/id/count），没有无限实时 dump，也不在 RX callback 同步打印 UART。signal 不存在时明确报告；Demo 已知 key 为 vehicle.speed。info 输出 Product、platform SHA、SDK SHA、LVGL 版本、board、编译日期/时间和 uptime。
+未知或多余参数只显示 usage，不修改状态。`hmi diag` 输出 Runtime 与两条总线摘要；`hmi can` 输出全部总线，`hmi can 1` 选择单条。`hmi_exec` 输出运行时线程轮次与 CAN 发送计数。signal 不存在时明确报告；Demo 已知 key 为 vehicle.speed。`info` 输出 Product、platform SHA、SDK SHA、LVGL 版本、board、编译日期/时间、显示版本与 uptime。CAN capture 预留为后续有界静态过滤缓冲（bus/id/count），没有无限实时 dump，也不在 RX callback 同步打印 UART。
 
 SCons 通过 tools/build_identity.py 自动生成身份。生成的头文件还会以 HMI_BUILD_PRODUCT 记录选中的 Product（取清单 identity.id，否则取 hmi_product_t.id），并以 HMI_BUILD_PRODUCT_REVISION 记录其版本，因此归档的头文件本身就能说明镜像由哪个 Product 组成。干净仓库输出完整 SHA，dirty 仓库附加源码/状态指纹，包含未忽略的未跟踪源码；板名从 Kconfig 规范化。源码身份与镜像 SHA256 共同绑定证据，只有日期不足以识别镜像。仓库不可访问时显示 unavailable。SDK 可能因其他私有子模块脏而带标记，不得为了去掉标记清理其他任务的文件。
 
@@ -57,21 +44,19 @@ python -m pip install -r tools/serial/requirements.txt
 python tools/serial/hmi_serial.py --port /dev/ttyUSB0 capture evidence/serial.log
 python tools/serial/hmi_serial.py --port /dev/ttyUSB0 command "hmi info" --output evidence/info.txt
 python tools/serial/hmi_serial.py --port /dev/ttyUSB0 command "hmi diag" --output evidence/diag.txt
-python tools/serial/hmi_serial.py --port /dev/ttyUSB0 command "hmi runtime" --output evidence/runtime.txt
 python tools/serial/hmi_serial.py --port /dev/ttyUSB0 command "hmi can" --output evidence/can.txt
-python tools/serial/hmi_serial.py --port /dev/ttyUSB0 command "hmi trace dump" --timeout 10 --idle 1 --output evidence/trace.txt
 ```
 
-Windows 将 /dev/ttyUSB0 替换为明确的 COM 口。安装依赖与运行工具使用同一 Python 解释器。文件追加原始字节，保留 ANSI 与非法 UTF-8，不解读协议成功与否。capture 直到 Ctrl-C 或 --duration；command 收到数据后等待 --idle 静默，最长 --timeout，无响应退出失败。长 dump 应增加超时，只有命令回显不等于执行成功。打开设备前设置控制线为 inactive，但 DTR/RTS 连到 reset 时仍需注意适配器与 OS 行为。
+Windows 将 /dev/ttyUSB0 替换为明确的 COM 口。安装依赖与运行工具使用同一 Python 解释器。文件追加原始字节，保留 ANSI 与非法 UTF-8，不解读协议成功与否。capture 直到 Ctrl-C 或 --duration；command 收到数据后等待 --idle 静默，最长 --timeout，无响应退出失败。只有命令回显不等于执行成功。打开设备前设置控制线为 inactive，但 DTR/RTS 连到 reset 时仍需注意适配器与 OS 行为。
 
 同一板端串口只能由一个进程持有：先停止 capture，再逐个执行 command，或使用能记录整个会话的外部终端。不要并发运行示例的 capture 与 command。采集 boot 时先启动 capture，再由操作者复位开发板，保存完整 boot 和每条命令响应。工具不会隐式烧录或重启。
 
-烧录前按 SDK 项目管理规则预约共享开发板并记录恢复镜像。将精确的生成镜像复制到 evidence，保存 SHA256（PowerShell Get-FileHash 或 Linux sha256sum）、生成身份头、.config、image/map/ELF 与 SDK/platform revision。之后从实板获得 boot log、info.txt、diag.txt、runtime.txt、can.txt、trace.txt；还需查 domain、已知 signal、touch，在相应 Mixed 镜像运行 CAN fixture。禁止从 Host fixture 伪造板端日志。
+烧录前按 SDK 项目管理规则预约共享开发板并记录恢复镜像。将精确的生成镜像复制到 evidence，保存 SHA256（PowerShell Get-FileHash 或 Linux sha256sum）、生成身份头、.config、image/map/ELF 与 SDK/platform revision。之后从实板获得 boot log、info.txt、diag.txt、can.txt 与已知 signal 响应，并在相应 Mixed 镜像运行 CAN fixture。禁止从 Host fixture 伪造板端日志。
 
 ## 验证与限制
 
 HOST_PASS 要求纯框架构建与架构门禁通过。诊断查询格式、MSH 前端、串口工具与构建身份没有专门的 Host 测试，在实板检查。Linux 为默认 CI。
 
-IMAGE_READY 要求当前 SDK 固件构建与产物哈希；BOARD_PASS 还须与该镜像绑定的物理 boot/MSH/fixture 证据。没有可用板端串口时报告 BOARD_NOT_RUN。不提供持久化 trace、coredump、网络日志、自研 UART parser 或无关 Demo 页面。
+IMAGE_READY 要求当前 SDK 固件构建与产物哈希；BOARD_PASS 还须与该镜像绑定的物理 boot/MSH/fixture 证据。没有可用板端串口时报告 BOARD_NOT_RUN。不提供结构化 Trace 历史、coredump、网络日志、自研 UART parser 或无关 Demo 页面。
 
 相邻架构见 [RT-Thread adapter](../../platform/rtthread/README.zh-CN.md) 与[协议契约](protocols.zh-CN.md)。

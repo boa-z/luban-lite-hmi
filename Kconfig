@@ -87,7 +87,7 @@ config AIC_HMI_EXTRA_COMPONENTS
     default ""
     help
       Space-separated directories, relative to this application, each with a SConscript that
-      returns a DefineGroup, for example a Product HIL firmware component. Keep them inside the
+      returns a DefineGroup, for example a Product test or diagnostic firmware component. Keep them inside the
       SDK tree so their objects land in output/. A listed directory without a SConscript stops
       the build. The HMI_EXTRA_COMPONENTS environment variable overrides this setting for one
       build. Release firmware lists none.

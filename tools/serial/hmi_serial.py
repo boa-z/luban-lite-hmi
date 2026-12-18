@@ -20,7 +20,7 @@ def capture(port, output, duration=None, clock=time.monotonic):
 
 
 def write_command(port, text):
-    """校验并发送一条 MSH 命令，供同步助手与 HIL 会话复用。"""
+    """校验并发送一条 MSH 命令，供同步助手与调试会话复用。"""
     if not text.strip() or any(ord(c) < 32 or ord(c) == 127 for c in text):
         raise ValueError('command must be one nonempty line without control characters')
     payload = text.encode('utf-8') + b'\r\n'
