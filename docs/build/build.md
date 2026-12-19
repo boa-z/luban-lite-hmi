@@ -70,3 +70,11 @@ The daily number `V<n>` is automatic by default. The build fingerprints the plat
 ## Validation boundaries
 
 Host CMake/CTest validates contracts and synthetic transport. A successful build is not board acceptance. For board work, preserve the exact SDK revision, Product revision, image hash, UART startup log, CAN trace and post-reboot identity.
+
+## Local regression across products
+
+Run this from the framework root with CMake, Ninja, Python 3 and SDL2 available. Each product is configured, built and tested in sequence. A failure allows remaining products to run and makes the final exit code nonzero. Empty selections and fully skipped runs also fail.
+
+    python tools/verify_products.py products/example-a products/example-b -j 3
+
+Replace the sample paths with local product directories. Use -R for a CTest regular expression or --no-ui for a headless build. Each product and build mode gets its own build cache and ctest.xml JUnit report under the system temporary directory. Use --build-root to choose a different parent directory.

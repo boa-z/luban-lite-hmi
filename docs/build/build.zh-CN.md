@@ -70,3 +70,11 @@ Product 保存在 defconfig 中，不需要每个 shell 重新设置。在 Frame
 ## 验证边界
 
 Host CMake/CTest 验证契约和合成传输；构建成功不等于实板验收。实板测试应保留准确的 SDK/Product 版本、镜像 hash、UART 启动日志、CAN trace 和重启后身份。
+
+## 多产品本地回归
+
+在已配置 CMake、Ninja、Python 3 和 SDL2 的终端中，从框架根目录运行以下命令。各产品按顺序配置、构建并执行 CTest。某个产品失败后会继续测试其余产品，最后汇总并返回非零退出码。没有匹配项或全部跳过也视为失败。
+
+    python tools/verify_products.py products/example-a products/example-b -j 3
+
+将示例路径替换为本地产品目录。用 -R 指定 CTest 正则表达式，用 --no-ui 运行无界面构建。默认在系统临时目录下按产品目录名和构建模式分别保存构建缓存及 JUnit 报告 ctest.xml。用 --build-root 指定其他目录。
