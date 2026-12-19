@@ -22,6 +22,10 @@ Components log important events through native ULog tags: `hmi.boot`, `hmi.board
 
 Structured trace history, trace draining and per-owner log copies are not provided. No UI or touch counters are collected; LVGL flush events and input callbacks are not instrumented.
 
+### Runtime events
+
+`hmi.exec` identifies failed startup stages. The `event=runtime` summary reports cumulative action drops, full TX queues, malformed frames and decode failures. Per-bus `event=rx` reports changes in driver drop and error counters. Both summaries share a ten-second window at diagnostic sampling points. TX failures have independent per-bus limits. The first successful write after a reported failure emits `event=tx result=recovered`. Check current counters with `hmi_exec`, `hmi diag` and `hmi can`. The `hmi.rtc` tag identifies the system UTC clock with `source=system`.
+
 ## MSH queries
 
 ```text

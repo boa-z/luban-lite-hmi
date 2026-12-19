@@ -22,6 +22,10 @@ signal 查询在状态锁内读取已发布的 Domain 快照并复制值。key �
 
 不提供结构化 Trace 历史、Trace 消费或按 owner 复制的日志缓冲。不采集 UI 或 Touch 计数，也不挂钩 LVGL flush 事件和输入回调。
 
+### 运行事件
+
+`hmi.exec` 在启动失败时给出阶段。动作丢弃、发送队列满、畸形帧和解码失败共用 `event=runtime` 累计摘要。驱动接收丢弃和错误计数变化按总线输出 `event=rx`。两类摘要在诊断采样点检查，共用 10 秒限频窗口。发送失败按总线分别限频，首次成功写入后记录 `event=tx result=recovered`。通过 `hmi_exec`、`hmi diag` 和 `hmi can` 核对当前计数。系统 UTC 时钟状态由 `hmi.rtc` 的 `source=system` 标识。
+
 ## MSH 查询
 
 ```text

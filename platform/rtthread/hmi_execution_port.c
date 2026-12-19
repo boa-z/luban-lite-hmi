@@ -25,6 +25,7 @@
 #define APP_ACTIVE_BUDGET_MS 5u
 #define APP_POLL_MS 5u
 #define CAN_DIAG_POLL_MS 100u
+#define DIAG_SUMMARY_MS 10000u
 #define NO_PERIODIC 0xFFu
 #define POOL_WORDS(type, count)                                                                              \
     (((RT_ALIGN(sizeof(type), RT_ALIGN_SIZE) + sizeof(void *)) / sizeof(rt_ubase_t)) * (count))
@@ -49,6 +50,7 @@ typedef struct
     volatile bool stop_requested;
     bool stopped;
     uint32_t error_log_ms, error_logged;
+    bool report_recovery;
     /* 普通帧失败退避：窗口内不再调用驱动，避免总线故障时高优先级 TX 线程反复走 HAL
        拒绝路径并同步打印日志，把 LVGL 线程挤掉。优先帧不受此限。 */
     uint32_t fail_until_ms, fail_window_ms;
@@ -256,19 +258,25 @@ static bool tx_service(tx_worker_t *t)
         t->last_ms = hmi_board_now_ms();
         t->fail_until_ms = 0u;
         t->fail_window_ms = 0u;
+        if (t->report_recovery)
+        {
+            t->report_recovery = false;
+            LOG_I("event=tx result=recovered bus=%u errors=%u", (unsigned)(t - tx), (unsigned)t->error);
+        }
     }
     else
     {
-        /* 失败不重放、不阻塞后续优先帧；日志最多每秒汇总一次。 */
+        /* 失败不重放、不阻塞后续优先帧；连续失败每 10 秒汇总一次。 */
         ++t->error;
         now = hmi_board_now_ms();
         const uint32_t window = t->fail_window_ms ? t->fail_window_ms * 2u : 50u;
         t->fail_window_ms = window > 200u ? 200u : window;
         t->fail_until_ms = now + t->fail_window_ms;
-        if (!t->error_logged || (uint32_t)(now - t->error_log_ms) >= 1000u)
+        if (!t->error_logged || (uint32_t)(now - t->error_log_ms) >= DIAG_SUMMARY_MS)
         {
-            LOG_W("tx bus=%u failed=%u (+%u)", (unsigned)(t - tx), (unsigned)t->error,
+            LOG_W("event=tx result=failed bus=%u errors=%u delta=%u", (unsigned)(t - tx), (unsigned)t->error,
                   (unsigned)(t->error - t->error_logged));
+            t->report_recovery = true;
             t->error_logged = t->error;
             t->error_log_ms = now;
         }
@@ -284,8 +292,8 @@ static void tx_entry(void *arg)
         (void)rt_sem_control(&t->wake, RT_IPC_CMD_RESET, RT_NULL);
         if (!tx_service(t))
         {
-            const bool filter_pending = !t->stop_requested &&
-                                        __atomic_load_n(&t->rx_ids_pending, __ATOMIC_ACQUIRE);
+            const bool filter_pending =
+                !t->stop_requested && __atomic_load_n(&t->rx_ids_pending, __ATOMIC_ACQUIRE);
             (void)rt_sem_take(&t->wake, filter_pending ? rt_tick_from_millisecond(10u) : RT_WAITING_FOREVER);
             active_since = hmi_board_now_ms();
         }
@@ -322,10 +330,10 @@ static void apply_actions(uint32_t now)
         {
             hmi_diag_increment(&actions_rejected);
             static uint32_t last_warning;
-            if (actions_rejected == 1u || now - last_warning >= 1000u)
+            if (actions_rejected == 1u || now - last_warning >= DIAG_SUMMARY_MS)
             {
                 last_warning = now;
-                LOG_W("action kind=%u id=%u rejected total=%u", (unsigned)a.kind, (unsigned)a.id,
+                LOG_W("event=action result=rejected kind=%u id=%u total=%u", (unsigned)a.kind, (unsigned)a.id,
                       (unsigned)actions_rejected);
             }
         }
@@ -347,6 +355,47 @@ static void periodic_poll(uint32_t now)
         }
     }
 }
+/* 从应用线程的诊断快照汇总变化，接收中断和状态锁内不打印。 */
+static void log_runtime_changes(uint32_t now)
+{
+    static uint32_t last_log, dropped, full, malformed, decode_failed;
+    static uint32_t rx_drop[HMI_BUS_COUNT], rx_error[HMI_BUS_COUNT];
+    static bool logged;
+    if (logged && now - last_log < DIAG_SUMMARY_MS)
+        return;
+
+    bool changed = false;
+    const uint32_t lost = __atomic_load_n(&actions_dropped, __ATOMIC_RELAXED);
+    const hmi_runtime_diagnostics_t *counts = &app_diag.data.runtime.counters;
+    if (lost != dropped || tx_full != full || counts->malformed != malformed ||
+        counts->decode_failed != decode_failed)
+    {
+        dropped = lost;
+        full = tx_full;
+        malformed = counts->malformed;
+        decode_failed = counts->decode_failed;
+        LOG_W("event=runtime result=loss action_drop=%u tx_full=%u malformed=%u decode_failed=%u",
+              (unsigned)dropped, (unsigned)full, (unsigned)malformed, (unsigned)decode_failed);
+        changed = true;
+    }
+    for (unsigned bus = 0u; bus < HMI_BUS_COUNT; ++bus)
+    {
+        const hmi_diag_can_t *c = &app_diag.data.can[bus];
+        if (c->rx_drop == rx_drop[bus] && c->rx_error == rx_error[bus])
+            continue;
+        rx_drop[bus] = c->rx_drop;
+        rx_error[bus] = c->rx_error;
+        LOG_W("event=rx result=changed bus=%u drop=%u error=%u", bus, (unsigned)c->rx_drop,
+              (unsigned)c->rx_error);
+        changed = true;
+    }
+    if (changed)
+    {
+        logged = true;
+        last_log = now;
+    }
+}
+
 static void publish(uint32_t now)
 {
     hmi_core_t *core = config.core;
@@ -362,6 +411,7 @@ static void publish(uint32_t now)
     {
         can_diag_at = now;
         hmi_board_can_diagnostics(&app_diag);
+        log_runtime_changes(now);
     }
     bool copy = !view_ready || published.revision != core->snapshot.revision ||
                 published.generation != core->snapshot.generation;
@@ -391,9 +441,13 @@ static bool open_buses(void)
         uint32_t bus_bitrate = p->bus_bitrate ? p->bus_bitrate((hmi_bus_role_t)bus, bitrate) : 0u;
         if (!bus_bitrate)
             bus_bitrate = bitrate;
-        if (!hmi_board_can_open((hmi_bus_role_t)bus, bus_bitrate, &app_diag) ||
-            rt_thread_startup(&tx[bus].thread) != RT_EOK)
+        if (!hmi_board_can_open((hmi_bus_role_t)bus, bus_bitrate, &app_diag))
             return false;
+        if (rt_thread_startup(&tx[bus].thread) != RT_EOK)
+        {
+            LOG_E("event=start result=failed stage=tx_thread bus=%u", bus);
+            return false;
+        }
         tx[bus].open = true;
     }
     return true;
@@ -403,8 +457,16 @@ static bool app_start(void)
 {
     hmi_core_t *core = config.core;
     if (config.runtime_init && !config.runtime_init(core))
+    {
+        LOG_E("event=start result=failed stage=product");
         return false;
-    if (!hmi_board_settings_boot(&core->snapshot) || !open_buses())
+    }
+    if (!hmi_board_settings_boot(&core->snapshot))
+    {
+        LOG_E("event=start result=failed stage=settings");
+        return false;
+    }
+    if (!open_buses())
         return false;
     restart_session();
     return true;

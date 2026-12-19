@@ -2,9 +2,9 @@
 #define LOG_LVL LOG_LVL_INFO
 #include "platform/rtthread/hmi_rtc_port.h"
 #include "contracts/hmi_wall_clock.h"
-#include <rtthread.h>
-#include <rthw.h>
 #include <drivers/rtc.h>
+#include <rthw.h>
+#include <rtthread.h>
 #include <time.h>
 #include <ulog.h>
 
@@ -82,15 +82,15 @@ int hmi_rtc_port_init(void)
     if (!hmi_rtc_port_available())
     {
         /* 驱动没注册时 time() 仍可能返回 -1，这里只记录一次，避免界面误以为时钟有效。 */
-        LOG_E("RTC device missing; wall clock stays unavailable");
+        LOG_E("event=rtc source=system result=device_missing");
         return RT_EOK;
     }
     hmi_wall_time_t now;
     if (hmi_wall_clock_read(&now))
-        LOG_I("RTC ready, UTC %04u-%02u-%02u %02u:%02u:%02u", now.year, now.month, now.day, now.hour,
-              now.minute, now.second);
+        LOG_I("event=rtc source=system result=ready UTC %04u-%02u-%02u %02u:%02u:%02u", now.year, now.month,
+              now.day, now.hour, now.minute, now.second);
     else
-        LOG_W("RTC not set yet; use the `date` shell command to initialize it");
+        LOG_W("event=rtc source=system result=invalid_utc");
 #else
     /* 未启用 RTC 的构建保持未绑定状态，读取一律返回 false，界面显示占位符。 */
     LOG_W("RT_USING_RTC is off; wall clock stays unavailable");
