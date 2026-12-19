@@ -137,7 +137,7 @@ typedef struct
     uint32_t clock_write_seq; /* 本地对时成功次数。即使新旧时间相同，界面也能识别本次写入。 */
 } hmi_snapshot_t;
 
-/** @brief 本地动作写入 RTC 成功后发布回执。工装直接写 RTC，避免误确认界面请求。 */
+/** @brief 本地动作写入 RTC 成功后发布回执。ATE 测试直接写 RTC，避免误确认界面请求。 */
 static inline bool hmi_snapshot_set_clock(hmi_snapshot_t *snapshot, const hmi_wall_time_t *utc)
 {
     if (!snapshot || !hmi_wall_clock_write(utc))
