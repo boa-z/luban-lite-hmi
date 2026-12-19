@@ -17,14 +17,17 @@ STATE_FILE = 'version-state.json'
 DISPLAY_RE = re.compile(r'[A-Za-z0-9_.+-]{1,47}\Z')
 
 
-def declared_tool(product_root):
-    """Product 声明的版本脚本绝对路径；没有声明返回 None。"""
+def version_config(product_root):
     path = os.path.join(product_root, 'product', 'sources.json')
     if not os.path.isfile(path):
-        return None
+        return {}
     with io.open(path, encoding='utf-8') as stream:
-        manifest = json.load(stream)
-    tool = (manifest.get('version') or {}).get('tool')
+        return json.load(stream).get('version') or {}
+
+
+def declared_tool(product_root):
+    """Product 声明的版本脚本绝对路径；没有声明返回 None。"""
+    tool = version_config(product_root).get('tool')
     if not tool:
         return None
     full = os.path.abspath(os.path.join(product_root, tool))
@@ -147,12 +150,19 @@ def prepare_host(product, sdk_output, output_dir):
     """主机只读本产品当天已成功构建的序号，首次预览用 V1。"""
     today = datetime.date.today().strftime('%y%m%d')
     sequence = parse_sequence(os.environ.get('HMI_VERSION_SEQUENCE'))
-    configs = glob.glob(os.path.join(product, 'sdk', '*_defconfig'))
-    if sequence is None and len(configs) == 1:
-        project = os.path.basename(configs[0])[:-len('_defconfig')]
-        state = load_state(os.path.join(sdk_output, project, 'hmi'))
-        if state.get('date') == today:
-            sequence = state['sequence']
+    if sequence is None:
+        project = version_config(product).get('sdk_project')
+        if project is not None:
+            if not isinstance(project, type(u'')) or not re.match(r'[A-Za-z0-9_-]+\Z', project):
+                raise ValueError('Product version sdk_project must be an SDK output directory name')
+        else:
+            configs = glob.glob(os.path.join(product, 'sdk', '*_defconfig'))
+            if len(configs) == 1:
+                project = os.path.basename(configs[0])[:-len('_defconfig')]
+        if project:
+            state = load_state(os.path.join(sdk_output, project, 'hmi'))
+            if state.get('date') == today:
+                sequence = state['sequence']
     version = resolve(product, os.environ, output_dir, sys.executable, today, sequence=sequence or 1)
     if not version['display']:
         raise ValueError('Host display version requires a Product version tool')
