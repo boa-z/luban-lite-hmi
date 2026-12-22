@@ -360,6 +360,8 @@ static void log_runtime_changes(uint32_t now)
 {
     static uint32_t last_log, dropped, full, malformed, decode_failed;
     static uint32_t rx_drop[HMI_BUS_COUNT], rx_error[HMI_BUS_COUNT];
+    static uint32_t err_ack[HMI_BUS_COUNT], err_bit[HMI_BUS_COUNT], err_format[HMI_BUS_COUNT],
+        err_stuff[HMI_BUS_COUNT], err_crc[HMI_BUS_COUNT], drv_tx_err[HMI_BUS_COUNT];
     static bool logged;
     if (logged && now - last_log < DIAG_SUMMARY_MS)
         return;
@@ -383,10 +385,27 @@ static void log_runtime_changes(uint32_t now)
         const hmi_diag_can_t *c = &app_diag.data.can[bus];
         if (c->rx_drop == rx_drop[bus] && c->rx_error == rx_error[bus])
             continue;
+        const uint32_t error_delta = c->rx_error - rx_error[bus];
         rx_drop[bus] = c->rx_drop;
         rx_error[bus] = c->rx_error;
-        LOG_W("event=rx result=changed bus=%u drop=%u error=%u", bus, (unsigned)c->rx_drop,
-              (unsigned)c->rx_error);
+        LOG_W("event=rx result=changed bus=%u drop=%u error=%u delta=%u state=%u", bus, (unsigned)c->rx_drop,
+              (unsigned)c->rx_error, (unsigned)error_delta, (unsigned)c->state);
+        if (error_delta)
+        {
+            /* 错误类型按窗口输出增量，累计值可用 hmi can 核对。 */
+            LOG_W("event=rx detail bus=%u ack=%u bit=%u fmt=%u stuff=%u crc=%u tx=%u", bus,
+                  (unsigned)(c->err_ack - err_ack[bus]), (unsigned)(c->err_bit - err_bit[bus]),
+                  (unsigned)(c->err_format - err_format[bus]), (unsigned)(c->err_stuff - err_stuff[bus]),
+                  (unsigned)(c->err_crc - err_crc[bus]), (unsigned)(c->drv_tx_err - drv_tx_err[bus]));
+            LOG_W("event=rx hw bus=%u mode=%02x stat=%02x tec=%u rec=%u err=%02x", bus, (unsigned)c->hw_mode,
+                  (unsigned)c->hw_stat, (unsigned)c->tec, (unsigned)c->rec, (unsigned)c->hw_errcode);
+        }
+        err_ack[bus] = c->err_ack;
+        err_bit[bus] = c->err_bit;
+        err_format[bus] = c->err_format;
+        err_stuff[bus] = c->err_stuff;
+        err_crc[bus] = c->err_crc;
+        drv_tx_err[bus] = c->drv_tx_err;
         changed = true;
     }
     if (changed)

@@ -63,9 +63,10 @@ static void can_log_hardware(unsigned bus, uint32_t requested, const char *reaso
           clock / (2U * brp * tq));
     LOG_I("bus %u timing: BTR0=%02x BTR1=%02x BRP=%u tq=%u sample=%u.%u%% SJW=%u", bus, btr0, btr1, brp, tq,
           sample / 10U, sample % 10U, ((btr0 & CAN_BTR0_SJW_MASK) >> 6) + 1U);
-    LOG_I("bus %u hardware: MODE=%02x STAT=%02x TEC=%u REC=%u", bus, (unsigned)readl(base + CAN_MODE_REG),
-          (unsigned)readl(base + CAN_STAT_REG), (unsigned)readl(base + CAN_TXERR_REG),
-          (unsigned)readl(base + CAN_RXERR_REG));
+    LOG_I("bus %u hardware: MODE=%02x STAT=%02x TEC=%u REC=%u ERR=%02x", bus,
+          (unsigned)(readl(base + CAN_MODE_REG) & 0xFFu), (unsigned)(readl(base + CAN_STAT_REG) & 0xFFu),
+          (unsigned)readl(base + CAN_TXERR_REG), (unsigned)readl(base + CAN_RXERR_REG),
+          (unsigned)(readl(base + CAN_ERRCODE_REG) & 0xFFu));
 #else
     (void)bus;
     (void)requested;
@@ -398,9 +399,32 @@ void hmi_board_can_diagnostics(hmi_diagnostics_t *diag)
         struct rt_can_status status = {0};
         if (can_devices[bus] && rt_device_control(can_devices[bus], RT_CAN_CMD_GET_STATUS, &status) == RT_EOK)
         {
-            diag->data.can[bus].bitrate = can_recover[bus].bitrate;
-            diag->data.can[bus].rx_drop = status.dropedrcvpkg;
-            diag->data.can[bus].rx_error = status.rcverrcnt;
+            hmi_diag_can_t *d = &diag->data.can[bus];
+            d->bitrate = can_recover[bus].bitrate;
+            d->rx_drop = status.dropedrcvpkg;
+            d->rx_error = status.rcverrcnt;
+            d->state = status.errcode;
+            d->drv_rx_pkg = status.rcvpkg;
+            d->drv_tx_pkg = status.sndpkg;
+            d->drv_tx_drop = status.dropedsndpkg;
+            d->drv_tx_err = status.snderrcnt;
+            d->err_ack = status.ackerrcnt;
+            d->err_bit = status.biterrcnt;
+            d->err_format = status.formaterrcnt;
+            d->err_stuff = status.bitpaderrcnt;
+            d->err_crc = status.crcerrcnt;
+#ifdef AIC_CAN_DRV_V10
+            /* 只读硬件寄存器，不修改控制器状态；ERR 是最后一次总线错误代码。 */
+            const unsigned long base = can_native_base(can_names[bus], NULL);
+            if (base)
+            {
+                d->hw_mode = (uint32_t)(readl(base + CAN_MODE_REG) & 0xFFu);
+                d->hw_stat = (uint32_t)(readl(base + CAN_STAT_REG) & 0xFFu);
+                d->tec = (uint32_t)readl(base + CAN_TXERR_REG);
+                d->rec = (uint32_t)readl(base + CAN_RXERR_REG);
+                d->hw_errcode = (uint32_t)(readl(base + CAN_ERRCODE_REG) & 0xFFu);
+            }
+#endif
         }
     }
 }

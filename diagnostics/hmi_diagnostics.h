@@ -20,6 +20,11 @@ typedef struct
 {
     bool available, board_available, open, rx_seen, tx_seen;
     uint32_t bitrate, rx, tx, rx_drop, rx_error, tx_error, last_rx_ms, last_tx_ms;
+    /** @brief 以下字段由板级 CAN 驱动只读采样；非硬件端口保持零值。 */
+    uint32_t state; /**< 控制器状态：0 active、1 warning、2 passive、4 bus-off。 */
+    uint32_t drv_rx_pkg, drv_tx_pkg, drv_tx_drop, drv_tx_err;
+    uint32_t err_ack, err_bit, err_format, err_stuff, err_crc;
+    uint32_t hw_mode, hw_stat, tec, rec, hw_errcode;
 } hmi_diag_can_t;
 /** @brief 一次统一查询结果；未接入的总线保持 available 为 false。 */
 typedef struct

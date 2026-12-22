@@ -67,6 +67,15 @@ static void can(const hmi_diag_snapshot_t *s, unsigned bus, hmi_diag_line_fn emi
         line(emit, ctx, "can%u open=unavailable bitrate=unavailable", bus);
     line(emit, ctx, "can%u rx=%lu tx=%lu drop=%lu rx_error=%lu tx_error=%lu", bus, U(d->rx),
          U(d->tx), U(d->rx_drop), U(d->rx_error), U(d->tx_error));
+    if (d->board_available)
+    {
+        line(emit, ctx, "can%u state=%lu drv_rx=%lu drv_tx=%lu drv_tx_drop=%lu drv_tx_err=%lu", bus,
+             U(d->state), U(d->drv_rx_pkg), U(d->drv_tx_pkg), U(d->drv_tx_drop), U(d->drv_tx_err));
+        line(emit, ctx, "can%u err ack=%lu bit=%lu fmt=%lu stuff=%lu crc=%lu", bus, U(d->err_ack),
+             U(d->err_bit), U(d->err_format), U(d->err_stuff), U(d->err_crc));
+        line(emit, ctx, "can%u hw mode=%02lx stat=%02lx tec=%lu rec=%lu errcode=%02lx", bus, U(d->hw_mode),
+             U(d->hw_stat), U(d->tec), U(d->rec), U(d->hw_errcode));
+    }
     if (d->rx_seen)
         line(emit, ctx, "can%u last_rx_age_ms=%lu", bus, U(s->uptime_ms - d->last_rx_ms));
     else

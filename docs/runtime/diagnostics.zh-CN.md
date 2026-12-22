@@ -12,7 +12,7 @@ Log 用于立即阅读的重要事件，Diagnostics 用于当前状态与计数�
 
 Runtime 与板级 driver 计数描述不同边界。Runtime 记录 accepted、dispatched、malformed、unrouted 与 decode_failed 帧；Runtime 连接变化推进 generation。板级 CAN 诊断记录物理 bus RX、driver TX 成功/失败和原生 drop。队列准入与 driver completion 独立，均不证明远端应用接受。按明确观察窗口比较增量。
 
-CAN 诊断在启动时从板端采样，之后发布阶段最多每 100 ms 采样一次。`board_available` 区分已配置总线与仅通过 Runtime 计数得知的状态；`rx_seen` 与 `tx_seen` 控制最近活动时间的显示。age 用无符号毫秒差，适用范围为一个 uint32 时钟周期。不可用字段明确报告为 unavailable，而不是零值。
+CAN 诊断在启动时从板端采样，之后发布阶段最多每 100 ms 采样一次。`board_available` 区分已配置总线与仅通过 Runtime 计数得知的状态；`rx_seen` 与 `tx_seen` 控制最近活动时间的显示。age 用无符号毫秒差，适用范围为一个 uint32 时钟周期。不可用字段明确报告为 unavailable，而不是零值。原生驱动可用时，快照还包含控制器状态、总线错误类型计数、驱动收发帧计数，以及只读硬件快照（模式、状态、TEC、REC、最后错误码）。
 
 signal 查询在状态锁内读取已发布的 Domain 快照并复制值。key 使用 canonical 名称，key/unit 借用不可变 Product catalog 的生命周期。age 用无符号毫秒差，适用范围为一个 uint32 时钟周期；UNKNOWN 明确显示，其数值 age 不能当作已收到数据的证明。读取诊断或计数不改变 Domain revision，也不修改车辆设置。
 
@@ -24,7 +24,7 @@ signal 查询在状态锁内读取已发布的 Domain 快照并复制值。key �
 
 ### 运行事件
 
-`hmi.exec` 在启动失败时给出阶段。动作丢弃、发送队列满、畸形帧和解码失败共用 `event=runtime` 累计摘要。驱动接收丢弃和错误计数变化按总线输出 `event=rx`。两类摘要在诊断采样点检查，共用 10 秒限频窗口。发送失败按总线分别限频，首次成功写入后记录 `event=tx result=recovered`。通过 `hmi_exec`、`hmi diag` 和 `hmi can` 核对当前计数。系统 UTC 时钟状态由 `hmi.rtc` 的 `source=system` 标识。
+`hmi.exec` 在启动失败时给出阶段。动作丢弃、发送队列满、畸形帧和解码失败共用 `event=runtime` 累计摘要。驱动接收丢弃和错误计数变化按总线输出 `event=rx`，同时给出错误增量、控制器状态、错误类型分类（ACK、位、格式、填充、CRC、发送方向）和只读硬件快照（模式、状态、TEC、REC、最后错误码）。两类摘要在诊断采样点检查，共用 10 秒限频窗口。发送失败按总线分别限频，首次成功写入后记录 `event=tx result=recovered`。通过 `hmi_exec`、`hmi diag` 和 `hmi can` 核对当前计数。系统 UTC 时钟状态由 `hmi.rtc` 的 `source=system` 标识。
 
 ## MSH 查询
 

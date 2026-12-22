@@ -12,7 +12,7 @@ The production port publishes owner counters under a short RT-Thread priority-mu
 
 Runtime and board-driver counters describe different boundaries. Runtime tracks accepted, dispatched, malformed, unrouted and decode_failed frames; runtime connection changes advance the generation. Board CAN diagnostics report physical-bus RX, driver TX success/failure and native drops. Queue admission is separate from driver completion and does not prove remote acceptance. Compare deltas over explicitly bounded observation windows.
 
-CAN diagnostics are sampled from the board at startup and at most every 100 ms during publication. `board_available` distinguishes a configured bus from one known only through runtime accounting. `rx_seen` and `tx_seen` guard last-activity ages; age is unsigned millisecond subtraction, valid within one uint32 clock cycle. Unavailable fields are reported explicitly rather than as zeroes.
+CAN diagnostics are sampled from the board at startup and at most every 100 ms during publication. `board_available` distinguishes a configured bus from one known only through runtime accounting. `rx_seen` and `tx_seen` guard last-activity ages; age is unsigned millisecond subtraction, valid within one uint32 clock cycle. Unavailable fields are reported explicitly rather than as zeroes. When the native driver is available, the snapshot also carries controller state, bus-error type counters, driver RX/TX packet counters, and a read-only hardware snapshot (mode, status, TEC, REC, last error code).
 
 Signal lookup reads the published Domain snapshot under the state lock and copies the value. Keys use canonical names; key/unit strings borrow the immutable Product catalog lifetime. Age is unsigned millisecond subtraction, valid within one uint32 clock cycle. UNKNOWN is reported explicitly; its numeric age is not evidence of received data. Reading diagnostics or counters never increments Domain revision or changes vehicle settings.
 
@@ -24,7 +24,7 @@ Structured trace history, trace draining and per-owner log copies are not provid
 
 ### Runtime events
 
-`hmi.exec` identifies failed startup stages. The `event=runtime` summary reports cumulative action drops, full TX queues, malformed frames and decode failures. Per-bus `event=rx` reports changes in driver drop and error counters. Both summaries share a ten-second window at diagnostic sampling points. TX failures have independent per-bus limits. The first successful write after a reported failure emits `event=tx result=recovered`. Check current counters with `hmi_exec`, `hmi diag` and `hmi can`. The `hmi.rtc` tag identifies the system UTC clock with `source=system`.
+`hmi.exec` identifies failed startup stages. The `event=runtime` summary reports cumulative action drops, full TX queues, malformed frames and decode failures. Per-bus `event=rx` reports changes in driver drop and error counters, including the error delta, controller state, error-type breakdown (ACK, bit, format, stuff, CRC, TX direction) and a read-only hardware snapshot (mode, status, TEC, REC, last error code). Both summaries share a ten-second window at diagnostic sampling points. TX failures have independent per-bus limits. The first successful write after a reported failure emits `event=tx result=recovered`. Check current counters with `hmi_exec`, `hmi diag` and `hmi can`. The `hmi.rtc` tag identifies the system UTC clock with `source=system`.
 
 ## MSH queries
 

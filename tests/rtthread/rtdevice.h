@@ -14,7 +14,7 @@ struct rt_can_msg
 };
 struct rt_can_status
 {
-    unsigned errcode, dropedrcvpkg, rcverrcnt;
+    unsigned errcode, dropedrcvpkg, rcverrcnt, rcvpkg, sndpkg, dropedsndpkg;
     unsigned snderrcnt, ackerrcnt, biterrcnt, formaterrcnt, bitpaderrcnt, crcerrcnt;
 };
 #define RT_DEVICE_FLAG_INT_RX 1
